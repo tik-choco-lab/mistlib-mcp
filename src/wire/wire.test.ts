@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import vectors from "../../vectors/wire-v1.json";
+import vectors from "../../vectors/wire-v1.json" with { type: "json" };
 import { canonicalJson, canonicalBytes, parseJson, utf8, decodeUtf8, isPublicToolName, publicToolName,
   type FrameCipher, splitFrames, FrameReassembler, ReassemblyBudget, encodeWire, decodeWire,
   ticketSigningBytes, grantSigningBytes, verifyTicket, verifyGrant, isProviderTicket, isNamespaceGrant,

@@ -4,6 +4,26 @@
   "description": "Transport-independent browser MCP provider SDK for mistl.",
   "type": "module",
   "license": "MPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tik-choco-lab/mistlib-mcp.git"
+  },
+  "homepage": "https://github.com/tik-choco-lab/mistlib-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/tik-choco-lab/mistlib-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mistl",
+    "browser",
+    "typescript",
+    "noise-protocol",
+    "wasm"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
