@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_handshake_free: (a: number, b: number) => void;
+export const __wbg_transport_free: (a: number, b: number) => void;
+export const generate_keypair: (a: number) => void;
+export const handshake_close: (a: number) => void;
+export const handshake_handshake_hash: (a: number, b: number) => void;
+export const handshake_initiator: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+export const handshake_into_transport: (a: number, b: number) => void;
+export const handshake_is_closed: (a: number) => number;
+export const handshake_is_finished: (a: number) => number;
+export const handshake_is_my_turn: (a: number) => number;
+export const handshake_read_message: (a: number, b: number, c: number, d: number) => void;
+export const handshake_remote_static: (a: number, b: number) => void;
+export const handshake_responder: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+export const handshake_write_message: (a: number, b: number, c: number, d: number) => void;
+export const transport_close: (a: number) => void;
+export const transport_decrypt: (a: number, b: number, c: number, d: number) => void;
+export const transport_encrypt: (a: number, b: number, c: number, d: number) => void;
+export const transport_is_closed: (a: number) => number;
+export const __wbindgen_export: (a: number) => void;
+export const __wbindgen_export2: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_add_to_stack_pointer: (a: number) => number;
+export const __wbindgen_export3: (a: number) => void;
+export const __wbindgen_export4: (a: number, b: number, c: number) => void;
+export const __wbindgen_export5: (a: number, b: number) => number;
+export const __wbindgen_export6: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_start: () => void;

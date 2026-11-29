@@ -1,0 +1,19 @@
+[package]
+name = "wire-interop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Native snow peer for the secure-channel v1 interop test (driven by run.mjs)."
+
+[dependencies]
+# Same snow as noise-wasm (and as mistl must use).
+snow = { version = "=0.9.6", default-features = false, features = ["default-resolver"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+hkdf = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+bs58 = "0.5"
+serde_json = "1"
+
+[workspace]

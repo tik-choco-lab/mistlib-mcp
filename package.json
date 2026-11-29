@@ -1,0 +1,52 @@
+{
+  "name": "@tik-choco/mistlib-mcp",
+  "version": "0.1.0",
+  "description": "Transport-independent browser MCP provider SDK for mistl.",
+  "type": "module",
+  "license": "MPL-2.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./wire": {
+      "types": "./dist/wire/index.d.ts",
+      "default": "./dist/wire/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "default": "./dist/mcp/index.js"
+    },
+    "./mistseed": {
+      "types": "./dist/provider/mistseed.d.ts",
+      "default": "./dist/provider/mistseed.js"
+    }
+  },
+  "files": [
+    "dist",
+    "noise-wasm/pkg",
+    "spec",
+    "vectors",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "test": "vitest run --pool=threads --maxWorkers=1",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "test:interop": "npm run build && cargo build --release --manifest-path noise-wasm/interop/Cargo.toml && node noise-wasm/interop/run.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2",
+    "vitest": "^4.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

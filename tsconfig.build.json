@@ -1,0 +1,6 @@
+﻿{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "declarationMap": false },
+  "include": ["src/index.ts", "src/provider/mistseed.ts"],
+  "exclude": ["src/**/*.test.ts", "node_modules", "dist"]
+}

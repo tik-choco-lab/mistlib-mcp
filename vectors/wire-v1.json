@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "canonical": [
+    {
+      "value": {
+        "z": [
+          true,
+          null,
+          1e-7
+        ],
+        "a": "é",
+        "n": 1e+21
+      },
+      "expected": "{\"a\":\"é\",\"n\":1e+21,\"z\":[true,null,1e-7]}"
+    },
+    {
+      "value": {
+        "🦊": 1,
+        "": 2,
+        "b": 3
+      },
+      "expected": "{\"b\":3,\"🦊\":1,\"\":2}"
+    },
+    {
+      "value": {
+        "b": "\n",
+        "a": "\t"
+      },
+      "expected": "{\"a\":\"\\t\",\"b\":\"\\n\"}"
+    }
+  ],
+  "framing": {
+    "utf8": "{\"x\":\"é\"}",
+    "sid": "01010101010101010101010101010101",
+    "mid": "02020202020202020202020202020202",
+    "frames": [
+      {
+        "v": 1,
+        "type": "mcp.frame",
+        "sid": "01010101010101010101010101010101",
+        "mid": "02020202020202020202020202020202",
+        "seq": 0,
+        "count": 1,
+        "size": 10,
+        "data": "eyJjb3VudCI6MSwibWlkIjoiMDIwMjAyMDIwMjAyMDIwMjAyMDIwMjAyMDIwMjAyMDIiLCJzZXEiOjAsInNpZCI6IjAxMDEwMTAxMDEwMTAxMDEwMTAxMDEwMTAxMDEwMTAxIiwic2l6ZSI6MTAsInR5cGUiOiJtY3AuZnJhbWUiLCJ2IjoxfQp7IngiOiLDqSJ9"
+      }
+    ]
+  },
+  "boundary": {
+    "repeatByte": 97,
+    "repeatCount": 12289,
+    "expected": [
+      {
+        "seq": 0,
+        "count": 2,
+        "size": 12289,
+        "chunkBytes": 12288
+      },
+      {
+        "seq": 1,
+        "count": 2,
+        "size": 12289,
+        "chunkBytes": 1
+      }
+    ]
+  },
+  "names": [
+    {
+      "name": "tc-note__list",
+      "valid": true
+    },
+    {
+      "name": "tc-lingo__card_due",
+      "valid": true
+    },
+    {
+      "name": "a___x",
+      "valid": true
+    },
+    {
+      "name": "A__get",
+      "valid": false
+    },
+    {
+      "name": "tc-note__foo__bar",
+      "valid": false
+    },
+    {
+      "name": "tc-note__a/b",
+      "valid": false
+    },
+    {
+      "name": "tc-note__",
+      "valid": false
+    },
+    {
+      "name": "tc-note__aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    }
+  ],
+  "ticket": {
+    "body": {
+      "id": "00112233445566778899aabbccddeeff",
+      "iss": "did:example:gateway",
+      "aud": "did:example:leaf",
+      "origin": "https://example.org",
+      "actions": [
+        "register"
+      ],
+      "instance": "dev",
+      "epoch": 3,
+      "nbf": 1700000000,
+      "exp": 1700003600
+    },
+    "signingBytesHex": "5b226d6973742d6d63702f70726f76696465722f7631222c7b22616374696f6e73223a5b227265676973746572225d2c22617564223a226469643a6578616d706c653a6c656166222c2265706f6368223a332c22657870223a313730303030333630302c226964223a223030313132323333343435353636373738383939616162626363646465656666222c22696e7374616e6365223a22646576222c22697373223a226469643a6578616d706c653a67617465776179222c226e6266223a313730303030303030302c226f726967696e223a2268747470733a2f2f6578616d706c652e6f7267227d5d"
+  }
+}

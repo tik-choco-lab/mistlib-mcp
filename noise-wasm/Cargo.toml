@@ -1,0 +1,32 @@
+[package]
+name = "noise-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Minimal wasm-bindgen wrapper over the snow Noise Protocol implementation (secure-channel v1)."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Keep in lockstep with the native (mistl) side; see README.md.
+snow = { version = "=0.9.6", default-features = false, features = ["default-resolver"] }
+wasm-bindgen = "0.2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# snow -> rand_core 0.6 -> getrandom 0.2; "js" routes to crypto.getRandomValues (browsers, Node >= 20).
+getrandom = { version = "0.2", features = ["js"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals"]
+
+# Standalone crate: not part of any parent workspace.
+[workspace]
