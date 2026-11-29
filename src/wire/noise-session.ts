@@ -7,7 +7,7 @@ import { MAX_SEALED_PLAINTEXT } from "./messages.js";
 import type { FrameCipher as BaseFrameCipher } from "./framing.js";
 
 export const PAIR_PATTERN = "Noise_XXpsk3_25519_ChaChaPoly_SHA256";
-export const RECONNECT_PATTERN = "Noise_KK_25519_ChaChaPoly_SHA256";
+export const RECONNECT_PATTERN = "Noise_IK_25519_ChaChaPoly_SHA256";
 export type NoisePattern = typeof PAIR_PATTERN | typeof RECONNECT_PATTERN;
 export type Role = "initiator" | "responder";
 
@@ -209,7 +209,8 @@ export class NoiseHandshake {
 }
 
 export interface PairOptions { localStatic: StaticKeypair; prologue: PrologueFields; code: string }
-export interface ReconnectOptions { localStatic: StaticKeypair; remoteStatic: Uint8Array; prologue: PrologueFields }
+/** IK: the initiator must pass the responder's pinned `remoteStatic`; the responder learns the initiator key from message 1. */
+export interface ReconnectOptions { localStatic: StaticKeypair; remoteStatic?: Uint8Array; prologue: PrologueFields }
 
 function checkKey(k: unknown, name: string): Uint8Array {
   if (!(k instanceof Uint8Array) || k.length !== 32) return invalid(`${name} must be 32 bytes`);
@@ -239,12 +240,14 @@ export async function pairInitiator(o: PairOptions): Promise<NoiseHandshake> {
 export async function pairResponder(o: PairOptions): Promise<NoiseHandshake> {
   return start(PAIR_PATTERN, "responder", o.prologue, o.localStatic, undefined, await derivePairingPsk(o.code));
 }
-/** Reconnect with the stored peer static key (Noise_KK). */
+/** Reconnect to the responder whose static key was pinned at pairing (Noise_IK). */
 export async function reconnectInitiator(o: ReconnectOptions): Promise<NoiseHandshake> {
+  if (!o.remoteStatic) return invalid("remoteStatic is required for the IK initiator");
   return start(RECONNECT_PATTERN, "initiator", o.prologue, o.localStatic, checkKey(o.remoteStatic, "remoteStatic"));
 }
+/** IK responder. The initiator key in the result MUST then be authorized (for example by a signed ticket). */
 export async function reconnectResponder(o: ReconnectOptions): Promise<NoiseHandshake> {
-  return start(RECONNECT_PATTERN, "responder", o.prologue, o.localStatic, checkKey(o.remoteStatic, "remoteStatic"));
+  return start(RECONNECT_PATTERN, "responder", o.prologue, o.localStatic, undefined);
 }
 
 // ---------------------------------------------------------------- DID binding

@@ -14,11 +14,17 @@ import type { JsonObject } from "../wire/json.js";
 import { decodeWire, encodeWire, MCP_VERSION } from "../wire/messages.js";
 import type { WireMessage, Hello, HandshakeType } from "../wire/messages.js";
 import { DEFAULT_FRAME_LIMITS, splitFrames, FrameReassembler } from "../wire/framing.js";
+import { DEFINITION_DIGEST_META, definitionDigest, type ToolDefinition } from "../mcp/server.js";
 
 const ORIGIN = "https://notes.example";
 const CODE = "7K3M-9QX2-H4TB-8NVR-C5WD-1PZE-6A";
 const ROOM = "mcp-v1-0123456789abcdef0123456789abcdef";
 const schema = { type: "object" as const, properties: {}, additionalProperties: false };
+const listTool = { inputSchema: schema, annotations: { readOnlyHint: true } };
+const createTool = { inputSchema: schema };
+/** tools/call params as the gateway sends them, bound to the approved definition. */
+const callParams = (name: string, definition: ToolDefinition) =>
+  ({ name, _meta: { [DEFINITION_DIGEST_META]: definitionDigest(name, definition) } });
 async function signer(): Promise<BindingSigner> {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]) as CryptoKeyPair;
   return webCryptoBindingSigner(ed25519DidKey(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))), pair.privateKey);
@@ -132,7 +138,7 @@ class Gateway {
   private async handle(ex: Exchange, pairing: boolean) {
     const prologue = { roomId: ex.room, initiatorNodeId: ex.from, responderNodeId: this.node.selfNodeId };
     const hs = pairing ? await pairResponder({ localStatic: this.key, code: CODE, prologue }) :
-      await reconnectResponder({ localStatic: this.key, remoteStatic: this.paired!.staticKey, prologue });
+      await reconnectResponder({ localStatic: this.key, prologue });
     try {
       const proof = pairing ? "mcp.pair.proof" : "mcp.auth.proof";
       hs.readMessage(await ex.receive(pairing ? "mcp.pair.challenge" : "mcp.auth.challenge"));
@@ -148,13 +154,15 @@ class Gateway {
         expect(request.origin).toBe(ORIGIN);
         const now = Math.floor(Date.now() / 1000);
         const unsigned = { id: randomId(), iss: this.identity.did, aud: session.remoteDid, origin: ORIGIN, instance: this.hello.instance,
-          actions: ["register"] as ["register"], epoch: 1, nbf: now - 1, exp: now + 3600 };
+          actions: ["register"] as ["register"], nk: base64url(session.remoteStatic), epoch: 1, nbf: now - 1, exp: now + 3600 };
         const ticket: ProviderTicket = { ...unsigned, sig: base64url(await this.identity.sign(ticketSigningBytes(unsigned))) };
         this.paired = { did: session.remoteDid, staticKey: session.remoteStatic, ticket };
         ex.send("mcp.pair.grant", sealControl(cipher, "mcp.pair.grant", ex.sid, { room: ROOM, ticket } as unknown as JsonObject));
         return;
       }
       const auth = openControl(cipher, "mcp.auth.grant", ex.sid, await ex.receive("mcp.auth.grant"));
+      // IK: the initiator key learned in the handshake must match the ticket's pinned key.
+      expect(base64url(session.remoteStatic)).toBe(this.paired!.ticket.nk);
       expect(auth.ticket).toEqual(this.paired!.ticket); expect(auth.bootNonce).toBe(this.hello.bootNonce); expect(auth.limits).toEqual(this.hello.limits);
       ex.send("mcp.auth.accept", sealControl(cipher, "mcp.auth.accept", ex.sid, { namespace: auth.namespace, bootNonce: auth.bootNonce, limits: auth.limits }));
       const client = new Client(ex, session); this.clients.push(client);
@@ -201,13 +209,13 @@ describe("provider runtime", () => {
   }
   it("pairs, initializes, lists, calls, notifies changes, reconnects and unpairs", async () => {
     const p = provider(); const calls = vi.fn(() => ({ notes: ["one"] }));
-    const remove = p.registerTool("list", { inputSchema: schema, annotations: { readOnlyHint: true } }, calls);
+    const remove = p.registerTool("list", listTool, calls);
     const statuses: string[] = []; p.onStatus(s => statuses.push(s.state));
     await p.pair(CODE); const client = await connected(p);
     expect(p.status.fingerprint).toMatch(/^[a-f0-9]{64}$/); expect(store.getItem(PAIRING_KEY)).not.toBeNull();
     await client.initialize();
     expect(await client.rpc(2, "tools/list")).toMatchObject({ result: { tools: [{ name: "list" }] } });
-    expect(await client.rpc(3, "tools/call", { name: "list" })).toMatchObject({ result: { structuredContent: { notes: ["one"] } } });
+    expect(await client.rpc(3, "tools/call", callParams("list", listTool))).toMatchObject({ result: { structuredContent: { notes: ["one"] } } });
     remove(); await vi.waitFor(() => expect(client.responses.some(r => r.method === "notifications/tools/list_changed")).toBe(true));
     gateway.disconnect(); await vi.waitFor(() => expect(p.status.state).toBe("error")); gateway.reconnect();
     const next = await connected(p, 2); expect(next.exchange.sid).not.toBe(client.exchange.sid);
@@ -217,9 +225,9 @@ describe("provider runtime", () => {
   }, 15000);
   it.each([undefined, () => false])("refuses writes without positive confirmation (%s)", async confirm => {
     const p = provider("tab", confirm); const handler = vi.fn(() => ({ ok: true }));
-    p.registerTool("create", { inputSchema: schema }, handler);
+    p.registerTool("create", createTool, handler);
     await p.pair(CODE); const client = await connected(p); await client.initialize();
-    expect(await client.rpc(2, "tools/call", { name: "create" })).toMatchObject({ error: { code: -32001 } });
+    expect(await client.rpc(2, "tools/call", callParams("create", createTool))).toMatchObject({ error: { code: -32001 } });
     expect(handler).not.toHaveBeenCalled();
   });
   it("hands leadership to a waiting tab, reusing the origin pairing", async () => {
@@ -245,9 +253,9 @@ describe("provider runtime", () => {
     let approve!: (allowed: boolean) => void;
     const confirm = vi.fn(() => new Promise<boolean>(resolve => { approve = resolve; }));
     const p = provider("tab", confirm); const handler = vi.fn(() => ({ ok: true }));
-    p.registerTool("create", { inputSchema: schema }, handler);
+    p.registerTool("create", createTool, handler);
     await p.pair(CODE); const client = await connected(p); await client.initialize();
-    client.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create" } });
+    client.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: callParams("create", createTool) });
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     await p.unpair(); approve(true);
     await Promise.resolve(); await Promise.resolve();
@@ -277,10 +285,10 @@ describe("provider runtime", () => {
   }, 10000);
   it("reconnects after a failed response send without replaying the handler", async () => {
     const p = provider("tab", () => true); const handler = vi.fn(() => ({ ok: true }));
-    p.registerTool("create", { inputSchema: schema }, handler);
+    p.registerTool("create", createTool, handler);
     await p.pair(CODE); const client = await connected(p); await client.initialize();
     const tab = bus.nodes.get("tab")!; tab.failSend = true;
-    client.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create" } });
+    client.send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: callParams("create", createTool) });
     await vi.waitFor(() => expect(p.status.state).toBe("error")); tab.failSend = false;
     await connected(p, 2); expect(handler).toHaveBeenCalledTimes(1);
   }, 10000);

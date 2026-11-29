@@ -10,7 +10,7 @@ use wasm_bindgen::prelude::*;
 
 /// Noise patterns accepted by secure-channel v1.
 pub const PATTERN_PAIR: &str = "Noise_XXpsk3_25519_ChaChaPoly_SHA256";
-pub const PATTERN_RECONNECT: &str = "Noise_KK_25519_ChaChaPoly_SHA256";
+pub const PATTERN_RECONNECT: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 
 /// Noise hard limit for a single message.
 const NOISE_MAX: usize = 65535;

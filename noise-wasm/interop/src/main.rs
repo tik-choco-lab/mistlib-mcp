@@ -2,7 +2,7 @@
 //!   `KEY <b64>`  native static public key (sent once at start, for the driver's assertions)
 //!   `HS <b64>`   handshake message        `TX <b64>`  one Noise transport message
 //!   `MSG <n>`    n TX chunks follow        `NEXT` / `END` phase control, `OK` final ack
-//! Phase 1: driver = XXpsk3 initiator, native = responder. Phase 2: native = KK initiator.
+//! Phase 1: driver = XXpsk3 initiator, native = responder. Phase 2: native = IK initiator.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use sha2::{Digest, Sha256};
@@ -10,7 +10,7 @@ use snow::{Builder, HandshakeState, TransportState};
 use std::io::{BufRead, Write};
 
 const PAIR: &str = "Noise_XXpsk3_25519_ChaChaPoly_SHA256";
-const KK: &str = "Noise_KK_25519_ChaChaPoly_SHA256";
+const IK: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 const CHUNK: usize = 12 * 1024 + 512;
 
 struct Io { lines: std::io::Lines<std::io::StdinLock<'static>>, out: std::io::Stdout }
@@ -127,7 +127,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (code, room, browser, native) = (&a[1], &a[2], &a[3], &a[4]);
     let mut io = Io { lines: std::io::stdin().lock().lines(), out: std::io::stdout() };
-    let kp = Builder::new(KK.parse().unwrap()).generate_keypair().unwrap();
+    let kp = Builder::new(IK.parse().unwrap()).generate_keypair().unwrap();
     let sk = SigningKey::generate(&mut rand::rngs::OsRng);
     io.send_b("KEY", &kp.public);
     io.send("DID", &did_of(&sk.verifying_key()));
@@ -148,7 +148,7 @@ fn main() {
     eprintln!("[native] XXpsk3 ok: peer did {did1}, {n1} messages, h={}", hex(&h));
 
     // Phase 2: reconnect, native = initiator, using the stored static keys.
-    let mut hs = Builder::new(KK.parse().unwrap()).prologue(&prologue(room, native, browser))
+    let mut hs = Builder::new(IK.parse().unwrap()).prologue(&prologue(room, native, browser))
         .local_private_key(&kp.private).remote_public_key(&peer_static).build_initiator().unwrap();
     hs_write(&mut io, &mut hs);
     hs_read(&mut io, &mut hs);
@@ -158,6 +158,6 @@ fn main() {
     let did2 = bind(&mut io, &mut t, &h, "initiator", "responder", &sk);
     assert_eq!(did1, did2);
     let n2 = messages(&mut io, &mut t, "END");
-    eprintln!("[native] KK ok: {n2} messages, h={}", hex(&h));
+    eprintln!("[native] IK ok: {n2} messages, h={}", hex(&h));
     io.send("OK", "done");
 }

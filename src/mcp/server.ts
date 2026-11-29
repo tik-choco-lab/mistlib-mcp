@@ -4,6 +4,7 @@ import { isLocalName, isNamespace } from "../wire/names.js";
 import { RPC_CODES as C } from "../wire/errors.js";
 import { MCP_VERSION, MAX_MESSAGE_SIZE, MAX_PEER_CALLS, MAX_TOOLS, MAX_TOOL_BYTES, CALL_TIMEOUT_MS, INIT_TIMEOUT_MS,
   MAX_CALL_TIMEOUT_MS, MAX_SESSION_MESSAGES } from "../wire/messages.js";
+import { sha256Hex } from "../wire/sha256.js";
 import { compileSchema } from "./schema.js";
 import type { JsonSchema } from "./schema.js";
 import type { ValidateFunction } from "ajv";
@@ -25,7 +26,28 @@ export function toolResult(r: { content: Array<{ type: "text"; text: string }>; 
   return new ToolResult(r.content, r.structuredContent as JsonObject | undefined, r.isError === true);
 }
 export type ToolHandler = (args: JsonObject, context: ToolContext) => Json | ToolResult | Promise<Json | ToolResult>;
-export interface ConfirmRequest extends ToolContext { name: string; arguments: JsonObject; definition: ToolDefinition }
+export type ToolRisk = "read" | "write" | "destructive";
+/**
+ * The risk rule shared with the gateway (spec/wire-v1.md §7). Absent hints take
+ * the MCP defaults (readOnlyHint=false, destructiveHint=true), so only explicit
+ * booleans lower the risk.
+ */
+export function toolRisk(annotations: ToolAnnotations | undefined): ToolRisk {
+  if (annotations?.readOnlyHint === true) return "read";
+  if (annotations?.destructiveHint === false) return "write";
+  return "destructive";
+}
+/** `tools/call` params `_meta` key carrying the definition digest the gateway approved. */
+export const DEFINITION_DIGEST_META = "mistl/definitionDigest";
+/** Lowercase hex SHA-256 of the canonical tool definition exactly as listed (including `name`). */
+export function definitionDigest(name: string, definition: ToolDefinition): string {
+  return sha256Hex(canonicalBytes({ name, ...definition }));
+}
+export interface ConfirmRequest extends ToolContext {
+  name: string; arguments: JsonObject; definition: ToolDefinition;
+  /** Always "write" or "destructive": read tools never ask for confirmation. */
+  risk: Exclude<ToolRisk, "read">;
+}
 export interface McpTransport {
   send(bytes: Uint8Array): void | Promise<void>;
   onMessage(cb: (bytes: Uint8Array) => void): () => void;
@@ -35,8 +57,10 @@ export interface McpServerOptions {
   confirm?: (request: ConfirmRequest) => boolean | Promise<boolean>;
   pageSize?: number; callTimeoutMs?: number;
   onSessionError?: (error: unknown) => void;
+  /** Called for gateway notifications this server does not handle itself (after initialization). */
+  onNotification?: (method: string, params: unknown) => void;
 }
-interface Tool { definition: ToolDefinition; validate: ValidateFunction; handler: ToolHandler }
+interface Tool { definition: ToolDefinition; validate: ValidateFunction; handler: ToolHandler; digest: string; risk: ToolRisk }
 interface Entry {
   request: string; response?: JsonObject; controller?: AbortController; started?: boolean;
   timer?: ReturnType<typeof setTimeout>;
@@ -55,7 +79,7 @@ export function prepareTool(name: string, definition: ToolDefinition, handler: T
       k === "title" ? typeof v !== "string" : !["readOnlyHint","destructiveHint","idempotentHint","openWorldHint"].includes(k) || typeof v !== "boolean"))) ||
     canonicalBytes({ name, ...d }).length > MAX_TOOL_BYTES)
     throw new TypeError("Invalid tool definition");
-  return { definition: d, validate: compileSchema(d.inputSchema), handler };
+  return { definition: d, validate: compileSchema(d.inputSchema), handler, digest: definitionDigest(name, d), risk: toolRisk(d.annotations) };
 }
 export class McpServer {
   private readonly tools = new Map<string, Tool>();
@@ -84,7 +108,7 @@ export class McpServer {
   registerTool(name: string, definition: ToolDefinition, handler: ToolHandler): () => void {
     if (this.phase === "closed" || this.tools.has(name) || this.tools.size >= MAX_TOOLS) throw new TypeError("Invalid or duplicate tool");
     const tool = prepareTool(name, definition, handler);
-    if (tool.definition.annotations?.readOnlyHint !== true && !this.options.confirm) throw new TypeError("Confirmation hook required");
+    if (tool.risk !== "read" && !this.options.confirm) throw new TypeError("Confirmation hook required");
     this.tools.set(name, tool); this.changed();
     return () => { if (this.tools.get(name) === tool) { this.tools.delete(name); this.changed(); } };
   }
@@ -159,6 +183,9 @@ export class McpServer {
       if (method === "notifications/cancelled" && this.phase === "ready" && isObject(params) &&
         idValid(params.requestId) && (params.reason === undefined || typeof params.reason === "string"))
         this.cancel(params.requestId, C.CANCELLED);
+      else if (this.phase === "ready" && method !== "notifications/initialized" && method !== "notifications/cancelled") {
+        try { this.options.onNotification?.(method, params); } catch { /* ignore observer errors */ }
+      }
       return;
     }
     const rid = id as RequestId;
@@ -218,8 +245,14 @@ export class McpServer {
   private async call(id: RequestId, p: JsonObject, entry: Entry): Promise<JsonObject> {
     const tool = typeof p.name === "string" ? this.tools.get(p.name) : undefined;
     const args = p.arguments === undefined ? {} : p.arguments;
-    if (!tool || !isObject(args) || !tool.validate(args)) throw new RpcError(C.INVALID_PARAMS, "Unknown tool or invalid arguments");
-    const write = tool.definition.annotations?.readOnlyHint !== true;
+    if (!tool) throw new RpcError(C.INVALID_PARAMS, "Unknown tool or invalid arguments");
+    // Run only the exact definition the gateway approved and the agent saw.
+    const meta = p._meta;
+    if (!isObject(meta) || meta[DEFINITION_DIGEST_META] !== tool.digest)
+      throw new RpcError(C.INVALID_PARAMS, "Tool definition changed; list tools again");
+    if (!isObject(args) || !tool.validate(args)) throw new RpcError(C.INVALID_PARAMS, "Unknown tool or invalid arguments");
+    const risk = tool.risk;
+    const write = risk !== "read";
     if (this.active >= MAX_PEER_CALLS || (write && this.writing)) throw new RpcError(C.BUSY, "Call limit");
     this.active++; if (write) this.writing = true;
     const controller = new AbortController();
@@ -227,8 +260,8 @@ export class McpServer {
     entry.timer = setTimeout(() => this.cancel(id, C.TIMEOUT), this.timeout);
     try {
       const context = { signal: controller.signal, requestId: id };
-      if (write && await this.options.confirm?.({ ...context, name: p.name as string, arguments: clone(args) as JsonObject,
-        definition: clone(tool.definition) }) !== true) throw new RpcError(C.DENIED, "Confirmation denied");
+      if (risk !== "read" && await this.options.confirm?.({ ...context, name: p.name as string, arguments: clone(args) as JsonObject,
+        definition: clone(tool.definition), risk }) !== true) throw new RpcError(C.DENIED, "Confirmation denied");
       if (controller.signal.aborted || this.tools.get(p.name as string) !== tool) throw new RpcError(C.CANCELLED, "Call cancelled or definition changed");
       entry.started = true;
       let value: Json | ToolResult;

@@ -6,7 +6,7 @@ Minimal [wasm-bindgen](https://github.com/rustwasm/wasm-bindgen) wrapper over th
 
 No cryptography is implemented here. The crate only:
 
-- accepts exactly `Noise_XXpsk3_25519_ChaChaPoly_SHA256` and `Noise_KK_25519_ChaChaPoly_SHA256`;
+- accepts exactly `Noise_XXpsk3_25519_ChaChaPoly_SHA256` and `Noise_IK_25519_ChaChaPoly_SHA256`;
 - bounds key/message sizes;
 - drops the snow state on any error, so a failed handshake or transport cannot be reused.
 
@@ -50,7 +50,7 @@ plus `wasm-opt -Oz` (configured in `Cargo.toml`).
 ## Interop test
 
 `interop/` contains a native snow peer and a Node driver that runs the real TypeScript wrapper
-against it over stdin/stdout (XXpsk3 pairing, KK reconnect, DID binding, chunked JSON echo):
+against it over stdin/stdout (XXpsk3 pairing, IK reconnect, DID binding, chunked JSON echo):
 
 ```sh
 cargo build --release --manifest-path noise-wasm/interop/Cargo.toml

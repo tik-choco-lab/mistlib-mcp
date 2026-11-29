@@ -81,12 +81,12 @@ try {
   await exchange(s1, 4);
   send("NEXT", "");
 
-  // Phase 2: KK with stored keys, browser responder.
-  const r2 = await drive(await reconnectResponder({ localStatic: local, remoteStatic: r1.remoteStatic, prologue: { roomId: ROOM, initiatorNodeId: NATIVE, responderNodeId: BROWSER } }));
+  // Phase 2: IK with the stored key, browser responder.
+  const r2 = await drive(await reconnectResponder({ localStatic: local, prologue: { roomId: ROOM, initiatorNodeId: NATIVE, responderNodeId: BROWSER } }));
   const p2 = await bindSession(r2, { signer, expectedRemoteDid: nativeDid });
   send("TX", b64(p2.localBinding));
   const s2 = await p2.accept(unb64(await recv("TX")));
-  console.log(`[driver] KK ok, remote did ${s2.remoteDid}`);
+  console.log(`[driver] IK ok, remote did ${s2.remoteDid}`);
   await exchange(s2, 3);
   send("END", "");
   assert((await recv("OK")) === "done", "final ack");

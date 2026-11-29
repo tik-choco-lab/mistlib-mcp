@@ -15,7 +15,8 @@ export const MAX_MESSAGE_SIZE = 512 * 1024;
 export const MAX_FRAME_SIZE = 18 * 1024;
 export const MAX_CONTROL_SIZE = 8 * 1024;
 export const MAX_CHUNKS = 43;
-export const MAX_INCOMPLETE = 4;
+/** An ordered session cipher admits one arriving message at a time (spec/wire-v1.md §5). */
+export const MAX_INCOMPLETE = 1;
 export const MAX_REASSEMBLY_BYTES = 16 * 1024 * 1024;
 export const REASSEMBLY_TIMEOUT_MS = 10_000;
 export const MAX_SESSION_MESSAGES = 4096;

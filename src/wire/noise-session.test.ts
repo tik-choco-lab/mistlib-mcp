@@ -68,7 +68,7 @@ describe("secure channel v1", () => {
     expect(() => encodePrologue({ ...PROLOGUE, roomId: "\ud800" })).toThrow(WireError);
   });
 
-  it("pairs with XXpsk3, learns static keys, and reconnects with KK", async () => {
+  it("pairs with XXpsk3, learns static keys, and reconnects with IK", async () => {
     const { si, sr, i, r } = await pair();
     drive(i, r);
     const [ri, rr] = [i.finish(), r.finish()];
@@ -78,7 +78,7 @@ describe("secure channel v1", () => {
     roundTrip(ri, rr);
 
     const ki = await reconnectInitiator({ localStatic: si, remoteStatic: ri.remoteStatic, prologue: PROLOGUE });
-    const kr = await reconnectResponder({ localStatic: sr, remoteStatic: rr.remoteStatic, prologue: PROLOGUE });
+    const kr = await reconnectResponder({ localStatic: sr, prologue: PROLOGUE });
     drive(ki, kr);
     const [a, b] = [ki.finish(), kr.finish()];
     expect(a.handshakeHash).toEqual(b.handshakeHash);
@@ -118,10 +118,10 @@ describe("secure channel v1", () => {
     expect(() => drive(i, r)).toThrow(WireError);
   });
 
-  it("rejects a wrong pinned key in KK with no cipher", async () => {
+  it("rejects a wrong pinned responder key in IK with no cipher", async () => {
     const [si, sr, other] = [await generateStaticKeypair(), await generateStaticKeypair(), await generateStaticKeypair()];
-    const ki = await reconnectInitiator({ localStatic: si, remoteStatic: sr.publicKey, prologue: PROLOGUE });
-    const kr = await reconnectResponder({ localStatic: sr, remoteStatic: other.publicKey, prologue: PROLOGUE });
+    const ki = await reconnectInitiator({ localStatic: si, remoteStatic: other.publicKey, prologue: PROLOGUE });
+    const kr = await reconnectResponder({ localStatic: sr, prologue: PROLOGUE });
     expect(() => drive(ki, kr)).toThrow(WireError);
     expect(kr.closed).toBe(true);
     expect(() => kr.finish()).toThrow(WireError);

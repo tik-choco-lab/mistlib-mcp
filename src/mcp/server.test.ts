@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { McpServer, type McpServerOptions, type McpTransport, type ToolDefinition } from "./index.js";
+import { McpServer, DEFINITION_DIGEST_META, definitionDigest, toolRisk,
+  type McpServerOptions, type McpTransport, type ToolDefinition } from "./index.js";
 import { canonicalBytes, parseJson, utf8, RPC_CODES, type JsonObject, type Json } from "../wire/index.js";
 
 class Fake implements McpTransport {
@@ -28,6 +29,9 @@ const read: ToolDefinition = {
   annotations:{readOnlyHint:true}
 };
 const write: ToolDefinition = { ...read, annotations:{readOnlyHint:false} };
+/** tools/call params bound to `definition`, as the gateway sends them. */
+const call = (name: string, definition: ToolDefinition, args?: JsonObject): JsonObject =>
+  ({ name, ...(args === undefined ? {} : { arguments: args }), _meta: { [DEFINITION_DIGEST_META]: definitionDigest(name, definition) } });
 const flush = async () => { for(let i=0;i<100;i++) await Promise.resolve(); };
 const result = (t: Fake,id: string | number) => t.messages.filter(x=>x.id===id).at(-1)?.result;
 const code = (t: Fake,id: string | number | null) => (t.messages.filter(x=>x.id===id).at(-1)?.error as JsonObject)?.code;
@@ -71,9 +75,10 @@ describe("MCP server lifecycle and catalog", () => {
   });
   it("treats property names as data rather than unsupported schema keywords", async () => {
     const {server,init,req,transport}=setup();
-    server.registerTool("r",{inputSchema:{type:"object",properties:{format:{type:"string"}},required:["format"]},
-      annotations:{readOnlyHint:true}},args=>args);
-    await init(); await req(1,"tools/call",{name:"r",arguments:{format:"text"}}); await flush();
+    const def: ToolDefinition = {inputSchema:{type:"object",properties:{format:{type:"string"}},required:["format"]},
+      annotations:{readOnlyHint:true}};
+    server.registerTool("r",def,args=>args);
+    await init(); await req(1,"tools/call",call("r",def,{format:"text"})); await flush();
     expect((result(transport,1) as JsonObject).structuredContent).toEqual({format:"text"});
   });
   it("rejects batch, malformed JSON, invalid IDs and unknown methods", async () => {
@@ -89,16 +94,16 @@ describe("calls", () => {
     const {server,req,init,transport} = setup();
     const handler = vi.fn((args:JsonObject)=>({double:(args.n as number)*2}));
     server.registerTool("r",read,handler); await init();
-    await req(1,"tools/call",{name:"r",arguments:{n:"x"}}); await flush();
+    await req(1,"tools/call",call("r",read,{n:"x"})); await flush();
     expect(code(transport,1)).toBe(RPC_CODES.INVALID_PARAMS); expect(handler).not.toHaveBeenCalled();
-    await req(2,"tools/call",{name:"r",arguments:{n:3}}); await flush();
+    await req(2,"tools/call",call("r",read,{n:3})); await flush();
     expect(result(transport,2)).toEqual({content:[{type:"text",text:'{"double":6}'}],structuredContent:{double:6}});
   });
   it("rejects a write on confirmation denial and never calls handler", async () => {
     const confirm = vi.fn(()=>false), handler = vi.fn(()=>null);
     const {server,init,req,transport}=setup({confirm});
     server.registerTool("w",write,handler); await init();
-    await req(1,"tools/call",{name:"w",arguments:{n:1}}); await flush();
+    await req(1,"tools/call",call("w",write,{n:1})); await flush();
     expect(confirm).toHaveBeenCalledOnce(); expect(handler).not.toHaveBeenCalled(); expect(code(transport,1)).toBe(RPC_CODES.DENIED);
   });
   it("deduplicates running and completed IDs and rejects conflicting arguments", async () => {
@@ -106,12 +111,12 @@ describe("calls", () => {
     let complete!: (v:Json)=>void;
     const handler=vi.fn(()=>new Promise<Json>(r=>{complete=r;}));
     server.registerTool("w",write,handler); await init();
-    const call={name:"w",arguments:{n:1}};
-    const pending=req("x","tools/call",call); await flush(); await req("x","tools/call",call);
-    await req("x","tools/call",{name:"w",arguments:{n:2}}); await flush();
+    const params=call("w",write,{n:1});
+    const pending=req("x","tools/call",params); await flush(); await req("x","tools/call",params);
+    await req("x","tools/call",call("w",write,{n:2})); await flush();
     expect(code(transport,"x")).toBe(RPC_CODES.INVALID_REQUEST); expect(handler).toHaveBeenCalledOnce();
     complete({ok:true}); await pending; await flush();
-    const first=result(transport,"x"); await req("x","tools/call",call); await flush();
+    const first=result(transport,"x"); await req("x","tools/call",params); await flush();
     expect(result(transport,"x")).toEqual(first); expect(handler).toHaveBeenCalledOnce();
   });
   it("aborts while confirming without starting handler", async () => {
@@ -119,7 +124,7 @@ describe("calls", () => {
     const handler = vi.fn(()=>null);
     const {server,init,req,notify,transport}=setup({confirm:()=>new Promise(r=>{allow=r;})});
     server.registerTool("w",write,handler); await init();
-    const pending=req(1,"tools/call",{name:"w",arguments:{n:1}}); await flush();
+    const pending=req(1,"tools/call",call("w",write,{n:1})); await flush();
     await notify("notifications/cancelled",{requestId:1}); await flush();
     expect(code(transport,1)).toBe(RPC_CODES.CANCELLED);
     allow(true); await pending; await flush(); expect(handler).not.toHaveBeenCalled();
@@ -128,7 +133,7 @@ describe("calls", () => {
     const {server,init,req,notify,transport}=setup();
     let done!: (v:Json)=>void; let signal!:AbortSignal;
     server.registerTool("r",read,(_args,ctx)=>{signal=ctx.signal;return new Promise(r=>{done=r;});}); await init();
-    const pending=req(1,"tools/call",{name:"r",arguments:{n:1}});
+    const pending=req(1,"tools/call",call("r",read,{n:1}));
     await flush(); await notify("notifications/cancelled",{requestId:1}); await flush();
     expect(signal.aborted).toBe(true); expect(code(transport,1)).toBe(RPC_CODES.RESULT_UNKNOWN);
     done(1); await pending; await flush(); expect(transport.messages.filter(x=>x.id===1)).toHaveLength(1);
@@ -139,8 +144,8 @@ describe("calls", () => {
     const {server,init,req,transport}=setup({callTimeoutMs:10,confirm:()=>new Promise(r=>{allow=r;})});
     const handler=vi.fn(()=>null);
     server.registerTool("w",write,handler); await init();
-    const pending=req(1,"tools/call",{name:"w",arguments:{n:1}}); await flush();
-    await req(2,"tools/call",{name:"w",arguments:{n:1}}); await flush(); expect(code(transport,2)).toBe(RPC_CODES.BUSY);
+    const pending=req(1,"tools/call",call("w",write,{n:1})); await flush();
+    await req(2,"tools/call",call("w",write,{n:1})); await flush(); expect(code(transport,2)).toBe(RPC_CODES.BUSY);
     await vi.advanceTimersByTimeAsync(10); expect(code(transport,1)).toBe(RPC_CODES.TIMEOUT);
     allow(true); await pending; expect(handler).not.toHaveBeenCalled();
   });
@@ -149,11 +154,67 @@ describe("calls", () => {
     const completes: Array<()=>void>=[];
     server.registerTool("r",read,()=>new Promise(r=>completes.push(()=>r(null))));
     server.registerTool("fail",read,()=>{throw new Error("private");}); await init();
-    const calls=Array.from({length:4},(_,i)=>req(i+1,"tools/call",{name:"r",arguments:{n:1}})); await flush();
-    await req(5,"tools/call",{name:"r",arguments:{n:1}}); await flush(); expect(code(transport,5)).toBe(RPC_CODES.BUSY);
+    const calls=Array.from({length:4},(_,i)=>req(i+1,"tools/call",call("r",read,{n:1}))); await flush();
+    await req(5,"tools/call",call("r",read,{n:1})); await flush(); expect(code(transport,5)).toBe(RPC_CODES.BUSY);
     completes.forEach(c=>c()); await Promise.all(calls);
-    await req(6,"tools/call",{name:"fail",arguments:{n:1}}); await flush();
+    await req(6,"tools/call",call("fail",read,{n:1})); await flush();
     expect((result(transport,6) as JsonObject).isError).toBe(true);
+  });
+});
+
+describe("risk classification", () => {
+  it.each([
+    [undefined, "destructive"], [{}, "destructive"], [{readOnlyHint:true}, "read"],
+    [{readOnlyHint:true,destructiveHint:true}, "read"], [{readOnlyHint:true,openWorldHint:true}, "read"],
+    [{readOnlyHint:false}, "destructive"], [{destructiveHint:true}, "destructive"], [{destructiveHint:false}, "write"],
+    [{readOnlyHint:false,destructiveHint:false,openWorldHint:true}, "write"],
+  ] as const)("classifies %j as %s", (annotations, risk) => expect(toolRisk(annotations)).toBe(risk));
+  it("requires a confirmation hook for write and destructive tools and reports the risk", async () => {
+    const {server} = setup();
+    expect(()=>server.registerTool("d",{inputSchema:read.inputSchema},()=>null)).toThrow(/Confirmation/);
+    expect(()=>server.registerTool("w",{...read,annotations:{destructiveHint:false}},()=>null)).toThrow(/Confirmation/);
+    const confirm = vi.fn(()=>true), handler = vi.fn(()=>null);
+    const s = setup({confirm});
+    const destructive: ToolDefinition = {inputSchema:read.inputSchema};
+    const nondestructive: ToolDefinition = {...read,annotations:{readOnlyHint:false,destructiveHint:false}};
+    s.server.registerTool("d",destructive,handler); s.server.registerTool("w",nondestructive,handler);
+    await s.init();
+    await s.req(1,"tools/call",call("d",destructive,{n:1})); await flush();
+    await s.req(2,"tools/call",call("w",nondestructive,{n:1})); await flush();
+    expect(confirm.mock.calls.map(c=>(c as unknown as [{risk:string}])[0].risk)).toEqual(["destructive","write"]);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("definition digest binding", () => {
+  it("runs only when the call carries the current definition digest", async () => {
+    const {server,init,req,transport}=setup();
+    const handler=vi.fn(()=>({ok:true}));
+    const remove = server.registerTool("r",read,handler); await init();
+    await req(1,"tools/call",{name:"r",arguments:{n:1}}); await flush();
+    expect(code(transport,1)).toBe(RPC_CODES.INVALID_PARAMS);
+    await req(2,"tools/call",{name:"r",arguments:{n:1},_meta:{[DEFINITION_DIGEST_META]:"0".repeat(64)}}); await flush();
+    expect(code(transport,2)).toBe(RPC_CODES.INVALID_PARAMS);
+    // The gateway approved `read`, but the provider now has a different definition.
+    remove();
+    const changed: ToolDefinition = {...read,description:"changed"};
+    server.registerTool("r",changed,handler);
+    await req(3,"tools/call",call("r",read,{n:1})); await flush();
+    expect(code(transport,3)).toBe(RPC_CODES.INVALID_PARAMS);
+    expect(handler).not.toHaveBeenCalled();
+    await req(4,"tools/call",call("r",changed,{n:1})); await flush();
+    expect(result(transport,4)).toMatchObject({structuredContent:{ok:true}});
+    expect(definitionDigest("r",changed)).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it("refuses to start when the definition changes during confirmation", async () => {
+    let allow!: (v:boolean)=>void;
+    const handler=vi.fn(()=>null);
+    const {server,init,req,transport}=setup({confirm:()=>new Promise(r=>{allow=r;})});
+    const remove = server.registerTool("w",write,handler); await init();
+    const pending=req(1,"tools/call",call("w",write,{n:1})); await flush();
+    remove(); server.registerTool("w",{...write,description:"changed"},handler);
+    allow(true); await pending; await flush();
+    expect(code(transport,1)).toBe(RPC_CODES.CANCELLED); expect(handler).not.toHaveBeenCalled();
   });
 });
 
@@ -163,12 +224,12 @@ describe("explicit tool results", () => {
     const sent: Uint8Array[] = [];
     let deliver: (b: Uint8Array) => void = () => {};
     const server = new S({ namespace: "t", transport: { send: b => { sent.push(b); }, onMessage: cb => { deliver = cb; return () => {}; } } });
-    server.registerTool("x", { inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
-      () => toolResult({ content: [{ type: "text", text: "nope" }], isError: true }));
+    const def: ToolDefinition = { inputSchema: { type: "object" }, annotations: { readOnlyHint: true } };
+    server.registerTool("x", def, () => toolResult({ content: [{ type: "text", text: "nope" }], isError: true }));
     const rpc = async (msg: object) => { deliver(new TextEncoder().encode(JSON.stringify(msg))); await new Promise(r => setTimeout(r, 20)); return JSON.parse(new TextDecoder().decode(sent.at(-1)!)); };
     await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "g", version: "1" } } });
     deliver(new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })));
-    const res = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "x", arguments: {} } });
+    const res = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: call("x", def, {}) });
     expect(res.result).toEqual({ content: [{ type: "text", text: "nope" }], isError: true });
   });
 });

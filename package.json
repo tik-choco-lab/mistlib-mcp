@@ -1,6 +1,6 @@
 {
   "name": "@tik-choco/mistlib-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Transport-independent browser MCP provider SDK for mistl.",
   "type": "module",
   "license": "MPL-2.0",

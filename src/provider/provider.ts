@@ -4,8 +4,8 @@ import { randomId, base64url, unbase64url, exactKeys, isToken } from "../wire/en
 import { isObject, canonicalJson, canonicalBytes, parseJson } from "../wire/json.js";
 import type { JsonObject } from "../wire/json.js";
 import { isNamespace } from "../wire/names.js";
-import { isOrigin, isProviderTicket } from "../wire/credentials.js";
-import type { ProviderTicket } from "../wire/credentials.js";
+import { isOrigin, isProviderTicket, isNamespaceGrant } from "../wire/credentials.js";
+import type { ProviderTicket, NamespaceGrant } from "../wire/credentials.js";
 import { MCP_VERSION, MAX_TOOLS, encodeWire } from "../wire/messages.js";
 import { splitFrames, FrameReassembler } from "../wire/framing.js";
 import { pairInitiator, reconnectInitiator, bindSession, generateStaticKeypair, normalizePairingCode, ed25519PublicKeyFromDidKey } from "../wire/noise-session.js";
@@ -31,6 +31,19 @@ function readPairing(raw: string): Pairing {
     p.v !== 1 || !ed25519PublicKeyFromDidKey(p.gatewayDid) || !key32(p.remoteStatic) || !key32(p.localPrivate) || !key32(p.localPublic) ||
     !isToken(p.instance) || !isPermanentRoom(p.room) || !isProviderTicket(p.ticket)) throw new Error("Invalid saved pairing");
   return p as unknown as Pairing;
+}
+/** Gateway → provider notification carrying the signed namespace approval. */
+export const GRANT_NOTIFICATION = "notifications/mistl/namespace_grant";
+const grantKey = (namespace: string) => `${PAIRING_KEY}:grant:${namespace}`;
+function savedGrant(storage: PairingStorage, namespace: string, ticket: ProviderTicket): NamespaceGrant | undefined {
+  try {
+    const raw = storage.getItem(grantKey(namespace));
+    if (raw === null) return undefined;
+    const g = parseJson(new TextEncoder().encode(raw));
+    if (isNamespaceGrant(g) && g.namespace === namespace && g.ticketId === ticket.id && g.aud === ticket.aud &&
+      g.iss === ticket.iss && Math.floor(Date.now() / 1000) < g.exp) return g;
+  } catch { /* fall through */ }
+  return undefined;
 }
 function localStatic(p: Pairing): StaticKeypair { return { privateKey: unbase64url(p.localPrivate), publicKey: unbase64url(p.localPublic) }; }
 function childController(parent: AbortSignal): { controller: AbortController; detach: () => void } {
@@ -171,6 +184,7 @@ class Runtime implements Provider {
       const body = openControl(cipher, "mcp.pair.grant", sid, await inbox.receiveData("mcp.pair.grant"));
       if (!exactKeys(body, ["room", "ticket"]) || !isPermanentRoom(body.room)) throw new Error("Invalid pairing grant");
       const ticket = await validateTicket(body.ticket, session.remoteDid, signer.did, this.origin, hello.instance);
+      if (ticket.nk !== base64url(keys.publicKey)) throw new Error("Invalid pairing grant");
       check(signal);
       return { v: 1, gatewayDid: session.remoteDid, remoteStatic: base64url(session.remoteStatic), localPrivate: base64url(keys.privateKey),
         localPublic: base64url(keys.publicKey), instance: ticket.instance, room: body.room, ticket };
@@ -222,7 +236,9 @@ class Runtime implements Provider {
       check(signal);
       if (!pairingUnchanged()) throw new Error("Pairing changed");
       const context = { namespace: this.options.namespace, bootNonce: hello.bootNonce, limits: hello.limits };
-      await inbox.sendData("mcp.auth.grant", sealControl(cipher, "mcp.auth.grant", sid, { ...context, title: this.options.title, ticket: record.ticket } as unknown as JsonObject));
+      const grant = savedGrant(this.storage, this.options.namespace, record.ticket);
+      await inbox.sendData("mcp.auth.grant", sealControl(cipher, "mcp.auth.grant", sid,
+        { ...context, title: this.options.title, ticket: record.ticket, ...(grant ? { grant } : {}) } as unknown as JsonObject));
       const accept = openControl(cipher, "mcp.auth.accept", sid, await inbox.receiveData("mcp.auth.accept"));
       if (canonicalJson(accept) !== canonicalJson(context)) throw new Error("Invalid auth acceptance");
       check(signal); clearTimeout(deadline);
@@ -244,7 +260,14 @@ class Runtime implements Provider {
         const allowed = await this.options.confirm(request);
         return stillAuthorized() && allowed === true;
       },
-        onSessionError: () => { if (this.server === server) this.server = undefined; controller.abort(); }, transport: {
+        onSessionError: () => { if (this.server === server) this.server = undefined; controller.abort(); },
+        onNotification: (method, params) => {
+          if (method !== GRANT_NOTIFICATION || !isObject(params) || params.namespace !== this.options.namespace) return;
+          const g = params.grant;
+          if (!isNamespaceGrant(g) || g.namespace !== this.options.namespace || g.ticketId !== record.ticket.id ||
+            g.aud !== record.ticket.aud || g.iss !== record.ticket.iss || !pairingUnchanged()) return;
+          try { this.storage.setItem(grantKey(this.options.namespace), canonicalJson(g as unknown as JsonObject)); } catch { /* best effort */ }
+        }, transport: {
           onMessage: () => () => {}, // ordered inbox drives receive() directly below
           send: async bytes => {
             check(signal); sending = true;
@@ -292,7 +315,9 @@ class Runtime implements Provider {
   async unpair(): Promise<void> {
     if (this.disposed) return;
     this.pairController?.abort(); this.runController?.abort();
-    this.storage.removeItem(PAIRING_KEY); broadcastChange(); this.update("unpaired");
+    this.storage.removeItem(PAIRING_KEY);
+    try { this.storage.removeItem(grantKey(this.options.namespace)); } catch { /* ignore */ }
+    broadcastChange(); this.update("unpaired");
     await Promise.allSettled([this.pairing, this.run]);
   }
   async dispose(): Promise<void> {

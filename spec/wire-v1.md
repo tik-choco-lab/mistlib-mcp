@@ -147,19 +147,41 @@ message size.
 Demultiplex only to a previously authenticated (room, from, sid) session;
 within that session, reassembly is keyed by mid. The recipient validates
 the envelope, limits, chunk count and sequence before allocating space,
-then validates the authenticated contents. Hold chunks until all arrive,
-concatenate in seq order, and decode/parse the complete UTF-8 bytes
-exactly once as a JSON-RPC object. Never decode each chunk individually.
-An identical authenticated duplicate is ignored, including a repeated
-identical ciphertext for an already authenticated piece. A conflicting
-duplicate or authentication failure closes the session. Completed and
-expired mids are not reused or delivered again. Retain a bounded replay
-ledger until session close; renew the session rather than evict its
-entries. With an ordered stateful cipher, first deliveries must follow
-cipher order; failure or an expired incomplete message requires session
-renewal if cipher synchronization cannot be guaranteed. A partial send,
-seal/open failure or limit failure after cipher consumption is fatal to
-the session; never resume with an uncertain cipher state.
+then validates the authenticated contents. Concatenate chunks in seq
+order and decode/parse the complete UTF-8 bytes exactly once as a
+JSON-RPC object. Never decode each chunk individually.
+
+The v1 session cipher is ordered and stateful (secure channel v1 §5), so
+the receiver runs this state machine per session:
+
+1. If the incomplete message (if any) has outlived the reassembly
+   lifetime, fail.
+2. Validate the envelope shape, sid and limits; otherwise fail.
+3. Compute the piece identity `SHA-256(canonicalBytes(header without
+   data) || 0x0A || ciphertext)` without decrypting.
+4. Known mid: count and size must equal the recorded values, otherwise
+   fail (conflict). If a piece with this seq was already accepted, an
+   equal identity is ignored and a different one fails (conflict). Else
+   seq must equal the number of accepted pieces and this mid must be the
+   incomplete message, otherwise fail (order).
+5. New mid: seq must be 0, no other message may be incomplete and the
+   session must hold fewer than 4,096 mids, otherwise fail. Reserve
+   size + 32 × count + 256 bytes from the shared budget (failure fails).
+6. Open the ciphertext, verify the header prefix and chunk length
+   (failure fails), append the chunk and record the piece identity.
+7. When seq + 1 = count, deliver the message, release `size` bytes and
+   keep the mid's piece identities (the replay ledger) until close.
+
+Failing closes the session: release every reservation, discard all
+state and never resume with an uncertain cipher state. Thus at most one
+message is incomplete, pieces arrive strictly in order, an identical
+duplicate (including a repeat of a delivered message's piece) is
+ignored, a conflicting duplicate closes the session, and completed mids
+are never delivered again. Expiry is fatal because the cipher cannot be
+resynchronized; receivers must also sweep for it while idle. Renew the
+session rather than evict ledger entries. A partial send, seal/open
+failure or limit failure after cipher consumption is fatal to the
+session.
 
 | Limit | Value |
 | --- | ---: |
@@ -169,7 +191,7 @@ the session; never resume with an uncertain cipher state.
 | Reassembled JSON | 512 KiB |
 | Chunks per message | 43 |
 | JSON depth | 32 |
-| Incomplete messages per peer session | 4 |
+| Incomplete messages per peer session | 1 |
 | Aggregate reassembly memory | 16 MiB |
 | Reassembly lifetime from first accepted piece | 10 seconds |
 | Unique message IDs per session | 4,096 |
@@ -177,9 +199,9 @@ the session; never resume with an uncertain cipher state.
 If a lower chunk size is negotiated, the effective message size is at
 most min(512 KiB, chunkSize × maxChunks). Receivers reserve a bounded
 budget for incomplete messages, including retained duplicate detection
-data. Expired records are discarded and memory released; implementations
-must sweep expiration while idle as well as on reception. Session close
-releases all retained state. Serialize transmission and bound the send
+data. An expired incomplete message closes the session and releases its
+memory; implementations must sweep expiration while idle as well as on
+reception. Session close releases all retained state. Serialize transmission and bound the send
 queue; do not infer remote execution success from a transport send.
 
 ## 6. Provider ticket and namespace approval grant
@@ -193,14 +215,18 @@ signature encoded in unpadded base64url. A provider ticket has exactly:
 {
   "id":"00112233445566778899aabbccddeeff",
   "iss":"did:example:gateway","aud":"did:example:leaf",
-  "origin":"https://example.org","actions":["register"],
+  "origin":"https://example.org","nk":"<base64url of 32 bytes>",
+  "actions":["register"],
   "instance":"stable","epoch":1,"nbf":1700000000,"exp":1700003600,
   "sig":"<base64url of 64 bytes>"
 }
 ```
 
 A valid ticket allows registration review, not tool publication or
-execution. `id` is a unique 128-bit identifier; `iss` is the gateway DID;
+execution. `nk` is the provider's X25519 Noise static public key
+(unpadded base64url, 32 bytes) learned during pairing; on reconnect the
+gateway MUST require it to equal the initiator static key of the IK
+handshake (secure channel spec §4.2). `id` is a unique 128-bit identifier; `iss` is the gateway DID;
 `aud` is the dedicated provider leaf DID, not an interchangeable root DID;
 `origin` is the browser's serialized HTTP(S) origin (scheme, host,
 optional nondefault port, no path, credentials, query or fragment).
@@ -287,9 +313,59 @@ An identical completed request gets the cached response. A different
 request with the same ID is rejected. A session holds at most 4,096
 request records and a bounded ledger; renew before eviction.
 
+On the agent side, the gateway keeps a bounded per-connection ledger of
+answered request IDs (at least the most recent 4,096). A request whose
+ID is outstanding closes the connection; a request reusing an answered
+ID is rejected with -32600 and never executed.
+
+### Risk classification
+
+Every tool has exactly one risk, computed identically by the gateway
+and the provider from its annotations. Absent hints take the MCP
+defaults `readOnlyHint:false` and `destructiveHint:true`, so only an
+explicit boolean lowers the risk:
+
+| Condition (evaluated in order) | Risk |
+| --- | --- |
+| `readOnlyHint === true` | read |
+| `destructiveHint === false` | write |
+| otherwise | destructive |
+
+`openWorldHint` and `idempotentHint` do not affect the risk. Read needs
+the read action, write the write action, and destructive both write and
+destructive actions. Applications SHOULD set `destructiveHint:false`
+explicitly on non-destructive writes.
+
+### Binding a call to the listed definition
+
+The gateway records, per agent connection, the owning provider session
+and catalog publication of every tool returned by that connection's
+`tools/list` (a list without a cursor restarts the record). A
+`tools/call` for a name the connection has not listed, whose owner
+session changed, or whose catalog was republished since is rejected
+with -32602 and the message to list tools again, followed by
+`notifications/tools/list_changed`; it is not forwarded.
+
+When forwarding, the gateway sends the approved definition's digest:
+
+```json
+{"name":"get","arguments":{},"_meta":{"mistl/definitionDigest":"<64 lowercase hex digits>"}}
+```
+
+The digest is SHA-256 of the canonical bytes of the complete tool
+definition exactly as the provider listed it (including the local
+`name`), i.e. one element of the catalog digest input in §6. The
+provider MUST reject a call whose `_meta["mistl/definitionDigest"]` is
+missing or differs from its current definition of that tool with
+-32602, without confirmation or invocation. A definition replaced
+while confirmation is pending prevents invocation (-32004).
+
+### Invocation
+
 Validate parameters and enforce authorization before any tool invocation.
-A tool not explicitly marked read-only requires application-local
-confirmation before its handler starts. Confirmation is specific to the
+Write and destructive tools require application-local confirmation
+before the handler starts; a provider cannot register such a tool
+without a confirmation hook. Confirmation is specific to the
 call and arguments; rejection, timeout, cancellation, or a changed
 definition prevents invocation. Domain authorization and state/version
 checks remain the handler's responsibility. Deliver cancellation via
@@ -332,9 +408,9 @@ send unauthenticated errors in response to arbitrary network input.
 | JSON-RPC code | Meaning |
 | ---: | --- |
 | -32700 | Invalid JSON |
-| -32600 | Invalid request, including conflicting ID |
+| -32600 | Invalid request, including conflicting or reused ID |
 | -32601 | Unsupported method |
-| -32602 | Invalid parameters, schema, cursor or unknown tool |
+| -32602 | Invalid parameters, schema, cursor, unknown tool, stale binding or definition digest |
 | -32603 | Internal error or invalid/oversized result |
 | -32001 | Authorization or confirmation denied |
 | -32002 | Busy (call/write limit) |

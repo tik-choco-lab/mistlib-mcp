@@ -15,7 +15,7 @@ to WebAssembly in browsers. Key words MUST, SHOULD, MAY are per RFC 2119.
 | Phase | Noise pattern | Authenticates via |
 |---|---|---|
 | Pairing (first contact) | `Noise_XXpsk3_25519_ChaChaPoly_SHA256` | one-time pairing code (PSK) |
-| Reconnect | `Noise_KK_25519_ChaChaPoly_SHA256` | static keys pinned during pairing |
+| Reconnect | `Noise_IK_25519_ChaChaPoly_SHA256` | responder key pinned by the initiator; initiator key authorized by a signed ticket |
 
 After either handshake, each side sends a **binding** (section 6) that ties its long-term Ed25519
 DID key to the handshake hash. Application data flows only after both bindings are verified.
@@ -89,19 +89,29 @@ Note: the initiator finishes after writing message 3 and cannot detect a wrong P
 responder's binding fails to decrypt or never arrives. The initiator MUST therefore treat the
 session as unauthenticated until it has verified the responder's binding.
 
-### 4.2 Reconnect — `Noise_KK_25519_ChaChaPoly_SHA256`
+### 4.2 Reconnect — `Noise_IK_25519_ChaChaPoly_SHA256`
 
 ```
--> s
 <- s
 ...
--> e, es, ss
+-> e, es, s, ss
 <- e, ee, se
 ```
 
-Inputs: prologue, local static key, and the peer static key pinned during pairing. A side that has
-no pinned key for the peer MUST NOT start KK. The binding (section 6) is still REQUIRED, and the
-DID it carries MUST equal the DID stored at pairing.
+The provider is the initiator. Inputs: prologue, local static key, and the responder (gateway)
+static key pinned during pairing; a provider without a pinned key MUST NOT start IK. The
+responder starts without any peer key and learns the initiator static key from message 1.
+
+That key is unauthenticated until the responder has verified a provider ticket (wire spec §6)
+whose `nk` equals it, together with the ticket's signature, audience, origin, instance, epoch,
+validity and revocation. A responder MUST NOT expose tools, accept frames or release any
+credential before that check succeeds. This lets the gateway keep no per-provider state across
+restarts: everything it needs to re-admit a provider is in the signed ticket the provider holds.
+
+The binding (section 6) is still REQUIRED in both directions. The initiator's binding DID MUST
+equal the ticket `aud`; the responder's binding DID MUST equal the gateway DID stored at pairing.
+The gateway's static key MUST be stable across restarts (derived from or stored with its
+persistent state).
 
 ### 4.3 Handshake payloads
 
@@ -178,7 +188,7 @@ During pairing, the DID and static key learned here are presented to the user fo
 ### 7.2 What this channel provides
 
 - Confidentiality and integrity of every chunk against relaying overlay peers.
-- Mutual authentication: by the pairing code (XXpsk3) or pinned static keys (KK), and of the
+- Mutual authentication: by the pairing code (XXpsk3) or a pinned gateway key plus a signed ticket for the provider key (IK), and of the
   long-term DID via the binding.
 - Strict ordering and replay rejection inside one session (implicit nonces).
 - Forward secrecy for both patterns (ephemeral-ephemeral DH).

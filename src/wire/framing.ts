@@ -1,8 +1,9 @@
 import { base64url, isHexId, randomId, unbase64url } from "./encoding.js";
 import { WireError } from "./errors.js";
 import { canonicalBytes } from "./json.js";
-import { CHUNK_SIZE, MAX_CHUNKS, MAX_FRAME_SIZE, MAX_INCOMPLETE, MAX_MESSAGE_SIZE, MAX_REASSEMBLY_BYTES,
+import { CHUNK_SIZE, MAX_CHUNKS, MAX_FRAME_SIZE, MAX_MESSAGE_SIZE, MAX_REASSEMBLY_BYTES,
   MAX_SESSION_MESSAGES, REASSEMBLY_TIMEOUT_MS, encodeWire, validateFrameShape } from "./messages.js";
+import { sha256 } from "./sha256.js";
 import type { Frame } from "./messages.js";
 
 /** A session-bound authenticated cipher. Errors are fatal to that session. */
@@ -67,13 +68,23 @@ export class ReassemblyBudget {
     this.allocated -= n;
   }
 }
-interface Pending {
-  count: number; size: number; deadline: number; reserved: number;
-  parts: Map<number, { bytes: Uint8Array; data: string }>;
-}
+/** Replay-ledger entry: one SHA-256 per accepted piece, kept until close. */
+interface Pieces { size: number; count: number; hashes: Uint8Array[] }
+interface Incoming { mid: string; bytes: Uint8Array; deadline: number }
+/** Bytes held per message after delivery (hashes plus bookkeeping). */
+const ledgerBytes = (count: number) => count * 32 + 256;
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Reassembles frames of one session protected by an ordered stateful cipher
+ * (wire v1 §5). Exactly one message may be arriving at a time and its pieces
+ * must arrive in seq order. Every error, including expiry of the incomplete
+ * message, is fatal: the reassembler closes and the session must be renewed.
+ */
 export class FrameReassembler {
-  private readonly pending = new Map<string, Pending>();
-  private readonly seen = new Set<string>();
+  private readonly seen = new Map<string, Pieces>();
+  private partial?: Incoming;
+  private reserved = 0;
   private closed = false;
   private readonly l: FrameLimits;
   constructor(readonly sid: string, private readonly cipher: FrameCipher,
@@ -82,59 +93,71 @@ export class FrameReassembler {
     if (!isHexId(sid)) throw new WireError("INVALID_MESSAGE");
     this.l = limits(config);
   }
-  private discard(mid: string): void {
-    const p = this.pending.get(mid);
-    if (p) { this.budget.release(p.reserved); this.pending.delete(mid); }
+  private reserve(n: number): void {
+    if (!this.budget.reserve(n)) throw new WireError("LIMIT");
+    this.reserved += n;
   }
+  private release(n: number): void {
+    this.budget.release(n); this.reserved -= n;
+  }
+  /** Close the session if its incomplete message outlived the reassembly lifetime. Returns 1 if it did. */
   expire(): number {
-    const now = this.now();
-    let expired = 0;
-    for (const [mid, p] of this.pending) if (now >= p.deadline) { this.discard(mid); expired++; }
-    return expired;
+    if (this.closed || !this.partial || this.now() < this.partial.deadline) return 0;
+    this.close();
+    return 1;
   }
   close(): void {
     this.closed = true;
-    for (const mid of this.pending.keys()) this.discard(mid);
+    this.partial = undefined;
+    if (this.reserved) this.release(this.reserved);
     this.seen.clear();
   }
   accept(frame: Frame): Uint8Array | undefined {
     if (this.closed) throw new WireError("SESSION_CLOSED");
-    this.expire();
-    if (!validateFrameShape(frame) || frame.sid !== this.sid || encodeWire(frame).length > this.l.frameSize ||
-      frame.size > this.l.messageSize || frame.count !== Math.ceil(frame.size / this.l.chunkSize) ||
-      frame.count > this.l.maxChunks) throw new WireError("INVALID_MESSAGE");
-    let p = this.pending.get(frame.mid);
-    if (!p && this.seen.has(frame.mid)) return undefined;
-    const old = p?.parts.get(frame.seq);
-    if (old?.data === frame.data && p?.size === frame.size && p.count === frame.count) return undefined;
-    try {
-      const h = header(frame);
-      const plain = this.cipher.open(unbase64url(frame.data));
-      const size = Math.min(this.l.chunkSize, frame.size - frame.seq * this.l.chunkSize);
-      if (plain.length !== h.length + size || !h.every((b, i) => b === plain[i])) throw new WireError("AUTH_FAILED");
-      if (p && (p.count !== frame.count || p.size !== frame.size)) throw new WireError("FRAME_CONFLICT");
-      const chunk = plain.slice(h.length);
-      if (old) {
-        if (!old.bytes.every((b, i) => b === chunk[i])) throw new WireError("FRAME_CONFLICT");
-        return undefined;
-      }
-      if (!p) {
-        if (this.seen.size >= MAX_SESSION_MESSAGES || this.pending.size >= MAX_INCOMPLETE) throw new WireError("LIMIT");
-        // Reserve the worst-case retained base64 strings (UTF-16) plus plaintext.
-        const reserved = frame.size + frame.count * this.l.frameSize * 2;
-        if (!this.budget.reserve(reserved)) throw new WireError("LIMIT");
-        p = { count: frame.count, size: frame.size, deadline: this.now() + REASSEMBLY_TIMEOUT_MS, reserved, parts: new Map() };
-        this.pending.set(frame.mid, p); this.seen.add(frame.mid);
-      }
-      p.parts.set(frame.seq, { bytes: chunk, data: frame.data });
-      if (p.parts.size !== p.count) return undefined;
-      const result = new Uint8Array(p.size);
-      for (let i = 0; i < p.count; i++) result.set(p.parts.get(i)!.bytes, i * this.l.chunkSize);
-      this.discard(frame.mid);
-      return result;
-    } catch (e) {
+    try { return this.acceptInner(frame); }
+    catch (e) {
       this.close();
       throw e instanceof WireError ? e : new WireError("AUTH_FAILED");
     }
+  }
+  private acceptInner(frame: Frame): Uint8Array | undefined {
+    if (this.partial && this.now() >= this.partial.deadline) throw new WireError("EXPIRED");
+    if (!validateFrameShape(frame) || frame.sid !== this.sid || encodeWire(frame).length > this.l.frameSize ||
+      frame.size > this.l.messageSize || frame.count !== Math.ceil(frame.size / this.l.chunkSize) ||
+      frame.count > this.l.maxChunks) throw new WireError("INVALID_MESSAGE");
+    const h = header(frame);
+    const sealed = unbase64url(frame.data);
+    // Identity of a piece is its outer header plus ciphertext; a repeat is
+    // recognized without decrypting, since the ordered cipher cannot reopen it.
+    const hash = sha256(h, sealed);
+    const old = this.seen.get(frame.mid);
+    let p: Incoming;
+    if (old) {
+      if (old.size !== frame.size || old.count !== frame.count) throw new WireError("FRAME_CONFLICT");
+      const prior = old.hashes[frame.seq];
+      if (prior) {
+        if (!equal(prior, hash)) throw new WireError("FRAME_CONFLICT");
+        return undefined;
+      }
+      const current = this.partial;
+      if (frame.seq !== old.hashes.length || !current || current.mid !== frame.mid) throw new WireError("INVALID_MESSAGE");
+      p = current;
+    } else {
+      if (frame.seq !== 0 || this.partial) throw new WireError("INVALID_MESSAGE");
+      if (this.seen.size >= MAX_SESSION_MESSAGES) throw new WireError("LIMIT");
+      this.reserve(frame.size + ledgerBytes(frame.count));
+      this.seen.set(frame.mid, { size: frame.size, count: frame.count, hashes: [] });
+      p = this.partial = { mid: frame.mid, bytes: new Uint8Array(frame.size), deadline: this.now() + REASSEMBLY_TIMEOUT_MS };
+    }
+    const plain = this.cipher.open(sealed);
+    const size = Math.min(this.l.chunkSize, frame.size - frame.seq * this.l.chunkSize);
+    if (plain.length !== h.length + size || !h.every((b, i) => b === plain[i])) throw new WireError("AUTH_FAILED");
+    p.bytes.set(plain.subarray(h.length), frame.seq * this.l.chunkSize);
+    this.seen.get(frame.mid)!.hashes.push(hash);
+    if (frame.seq + 1 !== frame.count) return undefined;
+    this.partial = undefined;
+    // The plaintext is handed off; only the replay ledger stays reserved.
+    this.release(frame.size);
+    return p.bytes;
   }
 }

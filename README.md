@@ -81,6 +81,15 @@ unregister();
 server.dispose();
 ```
 
+Each tool's risk follows `toolRisk(annotations)`: `readOnlyHint: true` is
+read; otherwise `destructiveHint: false` is write; anything else (including
+missing hints) is destructive. Write and destructive tools cannot be
+registered without `confirm`, which receives the `risk`. Set
+`destructiveHint: false` explicitly on non-destructive writes. A
+`tools/call` must carry the listed definition's digest in
+`_meta["mistl/definitionDigest"]` (see `definitionDigest`); the server
+refuses to run a tool whose definition has since changed.
+
 MCP server instances are scoped to one authenticated peer session. The
 transport passes complete JSON-RPC UTF-8 bytes, not plaintext network
 packets. Establish authorization and the secure channel before creating
@@ -112,6 +121,10 @@ replace these controls. JSON Schema validation uses Ajv 2020-12, with a restrict
 schema subset (no references, IDs, anchors, patterns or formats).
 Ajv's runtime compilation requires a CSP that permits code generation;
 applications with stricter CSP need a compatible precompiled validator.
+
+## Changes
+
+* 0.2.0: reconnect uses `Noise_IK` and the provider ticket carries the provider's Noise key (`nk`), so a gateway restart no longer requires pairing again. Namespace approval grants are stored by the provider and presented on reconnect. Not wire-compatible with 0.1.0; pair again after upgrading.
 
 ## Development
 

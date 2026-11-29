@@ -37,28 +37,42 @@ ticket's Ed25519 signature, origin, audience, issuer, instance and
 validity before saving the pairing. Entering the one-time code is the
 provider-side opt-in; the status fingerprint is exposed as soon as the
 responder binding is verified. The provider leaves the pairing room and
-establishes a fresh KK session in the stored permanent room. No RPC is
+establishes a fresh IK session in the stored permanent room. No RPC is
 sent on the pairing session.
 
 ## Reconnect and authentication
 
 The provider accepts only hello hints whose DID and instance equal the
-saved pairing; the subsequent KK handshake and bindings must match
-both pinned static keys and both DIDs. No credentials are sent before
+saved pairing; the subsequent IK handshake must use the pinned gateway
+static key, and the bindings must match both DIDs. The gateway admits
+the provider's static key only when the presented ticket's `nk` equals
+it, so a gateway restart does not require pairing again. No credentials are sent before
 binding verification. The gateway may have a different transport node
 ID after a restart, and the prologue uses the current IDs.
 
 | Direction | Outer type | Decoded `data` bytes |
 | --- | --- | --- |
 | G → P | `mcp.hello` | Public hello |
-| P → G | `mcp.auth.challenge` | KK message 1 |
-| G → P | `mcp.auth.proof` | KK message 2 |
+| P → G | `mcp.auth.challenge` | IK message 1 |
+| G → P | `mcp.auth.proof` | IK message 2 |
 | P → G | `mcp.auth.proof` | Sealed initiator DID binding |
 | G → P | `mcp.auth.proof` | Sealed responder DID binding |
-| P → G | `mcp.auth.grant` | Protected body `{ticket,namespace,title,bootNonce,limits}` |
+| P → G | `mcp.auth.grant` | Protected body `{ticket,namespace,title,bootNonce,limits}` plus optional `grant` |
 | G → P | `mcp.auth.accept` | Protected body `{namespace,bootNonce,limits}` |
 | G ↔ P | `mcp.frame` | Wire v1 authenticated frame |
 | G ↔ P | `mcp.close` | Protected body `{}` (best effort) |
+
+`grant` is a namespace approval grant (wire spec §6) previously received
+for this namespace and ticket. The gateway treats it only as a candidate:
+it is used only if its signature, ticket ID, namespace and catalog digest
+verify against the catalog listed in this session; otherwise the gateway
+asks its owner for approval again.
+
+After its owner approves a namespace, the gateway sends the signed grant
+over the authenticated MCP stream as the JSON-RPC notification
+`notifications/mistl/namespace_grant` with params `{namespace, grant}`.
+The provider stores it per namespace (only if it is bound to its current
+ticket) and deletes it on unpair.
 
 The gateway checks the ticket against its current epoch and revocation
 policy, verifies the claimed namespace and leaf and checks the current

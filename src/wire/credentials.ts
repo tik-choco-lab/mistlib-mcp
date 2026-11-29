@@ -8,7 +8,8 @@ interface Credential {
   id: string; iss: string; aud: string; origin: string; instance: string;
   epoch: number; nbf: number; exp: number; sig: string;
 }
-export interface ProviderTicket extends Credential { actions: ["register"] }
+/** `nk`: the provider's Noise static public key (base64url, 32 bytes), pinned at pairing. */
+export interface ProviderTicket extends Credential { actions: ["register"]; nk: string }
 export interface NamespaceGrant extends Credential {
   namespace: string; ticketId: string; actions: Risk[]; catalogDigest: string; localAgentAllowed: boolean;
 }
@@ -26,6 +27,9 @@ export function isOrigin(value: unknown): value is string {
   try { const u = new URL(value); return /^(https?:)$/.test(u.protocol) && u.origin === value; }
   catch { return false; }
 }
+function noiseKey(v: unknown): boolean {
+  try { return typeof v === "string" && unbase64url(v).length === 32; } catch { return false; }
+}
 function signature(v: unknown): boolean {
   try { return typeof v === "string" && unbase64url(v).length === 64; } catch { return false; }
 }
@@ -35,7 +39,7 @@ function base(v: Record<string, unknown>): boolean {
     v.nbf < v.exp && signature(v.sig);
 }
 export function isProviderTicket(v: unknown): v is ProviderTicket {
-  return isObject(v) && exactKeys(v, common) && base(v) &&
+  return isObject(v) && exactKeys(v, [...common, "nk"]) && base(v) && noiseKey(v.nk) &&
     Array.isArray(v.actions) && v.actions.length === 1 && v.actions[0] === "register";
 }
 export function isNamespaceGrant(v: unknown): v is NamespaceGrant {
