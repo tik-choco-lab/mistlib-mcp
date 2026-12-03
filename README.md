@@ -16,12 +16,14 @@ Use the application's existing, configured mistseed shared node.
 
 1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
 2. Show “Connecting…” during `connecting`. A resolved `pair(code)` means the pairing was saved. Wait for `connected` before showing “Connected to mistl”.
-3. Catch a rejected `pair(code)` even if the state stays `unpaired`. Show that pairing failed, keep the form available, and ask the user to get a fresh code from mistl and try again.
+3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available. For `INVALID_PAIRING_CODE`, ask the user to check the code they typed. The format check runs locally before any network request. For other failures, ask the user to get a fresh code from mistl and try again.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
 After 30 seconds of continuous `connecting`, show a hint and keep waiting with the saved pairing intact. Clear the hint when the provider leaves `connecting`. In this example, the app supplies separate UI callbacks for the connection hint and the pairing form error. An empty string clears the corresponding message. Call `stopWatching()` when the UI is removed.
 
 ```js
+import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
   let lastState;
   let timer;
@@ -45,8 +47,10 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
       showPairingError("");
       try {
         await provider.pair(code);
-      } catch {
-        showPairingError("Pairing failed. Get a new code from mistl and try again.");
+      } catch (error) {
+        showPairingError(error?.code === WIRE_CODES.INVALID_PAIRING_CODE
+          ? "Check the code you typed and try again."
+          : "Pairing failed. Get a new code from mistl and try again.");
       }
     },
     stopWatching() {

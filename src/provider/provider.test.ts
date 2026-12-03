@@ -7,6 +7,7 @@ import { pairingRoom, PAIRING_KEY, openControl, sealControl } from "./protocol.j
 import { bindSession, generateStaticKeypair, pairResponder, reconnectResponder, webCryptoBindingSigner } from "../wire/noise-session.js";
 import type { BindingSigner, StaticKeypair, SecureSession } from "../wire/noise-session.js";
 import { base64url, unbase64url, randomId } from "../wire/encoding.js";
+import { WIRE_CODES } from "../wire/errors.js";
 import { ticketSigningBytes } from "../wire/credentials.js";
 import type { ProviderTicket } from "../wire/credentials.js";
 import { canonicalBytes, parseJson } from "../wire/json.js";
@@ -207,6 +208,19 @@ describe("provider runtime", () => {
     await vi.waitFor(() => { expect(p.status.state).toBe("connected"); expect(gateway.clients).toHaveLength(count); }, { timeout: 5000 });
     return gateway.clients.at(-1)!;
   }
+  it.each(["SHORT", "A".repeat(65), CODE.replace("K", "U")])(
+    "rejects malformed pairing code %s before calling the transport",
+    async code => {
+      const p = provider();
+      const transport = bus.nodes.get("tab")!;
+      const calls = (["join", "leave", "send", "onMessage", "onPeer"] as const)
+        .map(method => vi.spyOn(transport, method));
+
+      await expect(p.pair(code)).rejects.toMatchObject({ code: WIRE_CODES.INVALID_PAIRING_CODE });
+      for (const call of calls) expect(call).not.toHaveBeenCalled();
+      expect(p.status.state).toBe("unpaired");
+    },
+  );
   it("pairs, initializes, lists, calls, notifies changes, reconnects and unpairs", async () => {
     const p = provider(); const calls = vi.fn(() => ({ notes: ["one"] }));
     const remove = p.registerTool("list", listTool, calls);
