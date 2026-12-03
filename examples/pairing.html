@@ -8,7 +8,8 @@
 <body>
   <main>
     <h1>Offline pairing example</h1>
-    <p id="code-help">Try an incorrect code, then enter <code>DEMO-2345</code> to simulate pairing.</p>
+    <p id="code-help">Try an incorrect code, then enter <code>DEMO-2345</code> to connect or
+      <code>DEMO-STALL</code> to stay connecting and see the recovery hint (30 seconds by default).</p>
     <form id="pairing-form">
       <label for="pairing-code">Pairing code</label>
       <input id="pairing-code" type="text" autocomplete="off" spellcheck="false"
@@ -17,10 +18,34 @@
     </form>
     <p id="pairing-error" role="alert"></p>
     <p id="pairing-status" role="status"></p>
+    <p id="connection-hint" role="status"></p>
+    <button id="complete-connection" type="button" hidden>Simulate connection</button>
+    <button id="unpair" type="button" hidden>Unpair</button>
   </main>
   <script>
+    function watchConnectionHint(provider, showConnectionHint, delayMs = 30_000) {
+      let lastState;
+      let timer;
+
+      function update({ state }) {
+        if (state === lastState) return;
+        lastState = state;
+        clearTimeout(timer);
+        showConnectionHint("");
+        if (state === "connecting") {
+          timer = setTimeout(() => {
+            showConnectionHint("Still connecting. Check that mistl is open and both devices are online, then keep waiting.");
+          }, delayMs);
+        }
+      }
+
+      provider.onStatus(update);
+      update(provider.status);
+    }
+
     function createFakeProvider() {
       let status = { state: "unpaired" };
+      let connectionTimer;
       const listeners = new Set();
 
       function emit(state) {
@@ -37,22 +62,37 @@
           return () => listeners.delete(listener);
         },
         async pair(code) {
-          // Accept only the sample code. No gateway or storage is involved.
-          if (code.trim().toUpperCase() !== "DEMO-2345") {
+          const sample = code.trim().toUpperCase();
+          if (sample !== "DEMO-2345" && sample !== "DEMO-STALL") {
             throw Object.assign(new Error("Invalid demo code"), { code: "INVALID_PAIRING_CODE" });
           }
           emit("connecting");
-          setTimeout(() => emit("connected"), 2000);
+          if (sample === "DEMO-2345") {
+            connectionTimer = setTimeout(() => emit("connected"), 2000);
+          }
+        },
+        completeConnection() {
+          clearTimeout(connectionTimer);
+          emit("connected");
+        },
+        unpair() {
+          clearTimeout(connectionTimer);
+          emit("unpaired");
         },
       };
     }
-
+  </script>
+  <script>
     const provider = createFakeProvider();
     const form = document.querySelector("#pairing-form");
     const field = document.querySelector("#pairing-code");
     const button = form.querySelector("button");
     const errorMessage = document.querySelector("#pairing-error");
     const statusMessage = document.querySelector("#pairing-status");
+    const hintMessage = document.querySelector("#connection-hint");
+    const completeButton = document.querySelector("#complete-connection");
+    const unpairButton = document.querySelector("#unpair");
+    const hintDelay = Number(new URLSearchParams(location.search).get("hintDelayMs"));
     const messages = {
       unpaired: "Unpaired",
       connecting: "Connecting…",
@@ -63,10 +103,18 @@
       statusMessage.textContent = messages[state];
       field.readOnly = state !== "unpaired";
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
+      unpairButton.hidden = state === "unpaired";
     }
 
     provider.onStatus(showStatus);
     showStatus(provider.status);
+    watchConnectionHint(provider, (hint) => {
+      hintMessage.textContent = hint;
+      completeButton.hidden = hint === "";
+    }, Number.isInteger(hintDelay) && hintDelay > 0 && hintDelay <= 30_000 ? hintDelay : undefined);
+
+    completeButton.addEventListener("click", () => provider.completeConnection());
+    unpairButton.addEventListener("click", () => provider.unpair());
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
