@@ -55,10 +55,19 @@ describe("secure channel v1", () => {
   it("loads wasm in node", async () => { await initNoise(); });
 
   it("normalises pairing codes and derives a stable PSK", async () => {
-    expect(normalizePairingCode("7k3m 9qx2-h4tb-8nvr-c5wd-ipze-6a")).toBe("7K3M9QX2H4TB8NVRC5WD1PZE6A");
+    const canonical = "ABCD123407K3M9QX2H4TB8NVRC";
+    const psk = await derivePairingPsk(canonical);
+    expect(psk).toHaveLength(32);
+    // Use a full-length suffix so each example meets the native peer's minimum.
+    for (const prefix of ["abcd-1234", " ab cd 12 34 ", "ABCDI234", "abcdl234"]) {
+      const code = prefix + "\u0085o7k3m-9qx2 h4tb8nvrc";
+      expect(normalizePairingCode(code)).toBe(canonical);
+      expect(await derivePairingPsk(code)).toEqual(psk);
+    }
+    expect(normalizePairingCode(CODE)).toBe("7K3M9QX2H4TB8NVRC5WD1PZE6A");
     expect(() => normalizePairingCode("SHORT")).toThrow(WireError);
-    expect(await derivePairingPsk(CODE)).toEqual(await derivePairingPsk(CODE.toLowerCase()));
-    expect(await derivePairingPsk(CODE)).toHaveLength(32);
+    expect(() => normalizePairingCode(canonical.replace("D", "ſ"))).toThrow(WireError);
+    expect(() => normalizePairingCode("\uFEFF" + canonical)).toThrow(WireError);
   });
 
   it("encodes the prologue canonically", () => {
