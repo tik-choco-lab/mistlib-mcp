@@ -30,28 +30,13 @@ or **Unpair** to clear the hint. Add `?hintDelayMs=1000` to the local file URL
 (or append `&hintDelayMs=1000` if it already has a query string) to try the
 same flow with a one-second delay.
 
-After 30 seconds of continuous `connecting`, show a hint and keep waiting with the saved pairing intact. Clear the hint when the provider leaves `connecting`. In this example, the app supplies separate UI callbacks for the connection hint and the pairing form error. An empty string clears the corresponding message. Call `stopWatching()` when the UI is removed.
+Use `watchConnectionHint` to show a recovery hint after 30 seconds of continuous `connecting`. The watcher clears a displayed hint when the provider leaves `connecting` and keeps the saved pairing intact. An empty string clears the corresponding UI message. Call `stopWatching()` when the UI is removed.
 
 ```js
-import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+import { watchConnectionHint, WIRE_CODES } from "@tik-choco/mistlib-mcp";
 
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
-  let lastState;
-  let timer;
-  function update({ state }) {
-    if (state === lastState) return;
-    lastState = state;
-    clearTimeout(timer);
-    showConnectionHint("");
-    if (state === "connecting") {
-      timer = setTimeout(() => {
-        showConnectionHint("Still connecting. Check that mistl is open and both devices are online, then keep waiting.");
-      }, 30_000);
-    }
-  }
-
-  const unsubscribe = provider.onStatus(update);
-  update(provider.status);
+  const stopWatching = watchConnectionHint(provider, { onHint: showConnectionHint });
 
   return {
     async pairFromUI(code) {
@@ -64,10 +49,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
           : "Pairing failed. Get a new code from mistl and try again.");
       }
     },
-    stopWatching() {
-      unsubscribe();
-      clearTimeout(timer);
-    },
+    stopWatching,
   };
 }
 ```
