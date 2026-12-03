@@ -6,6 +6,8 @@ Transport-independent TypeScript/ESM SDK for browser applications
 that expose their own functions as MCP tools to mistl.
 The package does not depend on mistlib or create a network node.
 
+If tc-books adds a mistl integration, you could ask mistl, “Find *The Little Prince* in tc-books.” tc-books would search its book collection, and mistl would show you the result.
+
 ## Usage
 
 Use the application's existing, configured mistseed shared node.

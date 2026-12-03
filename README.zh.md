@@ -5,6 +5,8 @@
 这是一个独立于传输层的 TypeScript/ESM SDK，供浏览器应用将自身功能作为 MCP 工具发布给 mistl。
 此软件包不依赖 mistlib，也不会创建网络节点。
 
+如果 tc-books 支持与 mistl 集成，你就可以对 mistl 说：“在 tc-books 里找一下《小王子》。”tc-books 会搜索自己的藏书，mistl 会向你显示结果。
+
 ## 用法
 
 使用应用中已配置的 mistseed 共享节点。
