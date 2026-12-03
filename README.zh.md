@@ -16,6 +16,12 @@
 3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。显示配对失败，保留可用的表单，并提示用户从 mistl 获取新的配对码后重试。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
+#### 首次只读检查
+
+应用显示“已连接到 mistl”（`connected`）后，请对 mistl 说“列出我在 tc-note 里的笔记”。此请求会使用空参数（`{}`）调用只读工具 `note.list`。
+
+如果应用中有笔记，mistl 应列出这些笔记。成功返回空列表（`[]`）表示已成功读取应用中的笔记，当前共有 0 条。如果 mistl 报错或请求超时，则检查失败。
+
 ```ts
 import { createProvider } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
