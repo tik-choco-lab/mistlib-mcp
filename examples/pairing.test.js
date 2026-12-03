@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { watchConnectionHint } from "../src/provider/connection-hint.js";
+import { pairingErrorMessage, WIRE_CODES } from "../src/wire/errors.js";
+
 const html = readFileSync(new URL("./pairing.html", import.meta.url), "utf8");
 const [, script] = html.match(/<script>([\s\S]*?)<\/script>/);
 
@@ -12,17 +15,17 @@ test.each([
   ["unpair", "unpaired", 500, 500],
 ])("shows the stall hint and clears it on %s", async (action, state, wait, delay) => {
   vi.useFakeTimers();
-  const { createFakeProvider, watchConnectionHint } = runInNewContext(
-    script + "\n({ createFakeProvider, watchConnectionHint })",
+  const createFakeProvider = runInNewContext(
+    script + "\ncreateFakeProvider",
     { setTimeout, clearTimeout },
   );
   const provider = createFakeProvider();
   const showHint = vi.fn();
-  watchConnectionHint(provider, showHint, delay);
+  watchConnectionHint(provider, { onHint: showHint, delayMs: delay });
   await provider.pair("DEMO-STALL");
 
   vi.advanceTimersByTime(wait - 1);
-  expect(showHint).toHaveBeenLastCalledWith("");
+  expect(showHint).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
   expect(showHint).toHaveBeenLastCalledWith(expect.stringMatching(/^Still connecting\./));
   expect(provider.status.state).toBe("connecting");
@@ -31,4 +34,21 @@ test.each([
   vi.advanceTimersByTime(wait);
   expect(provider.status.state).toBe(state);
   expect(showHint).toHaveBeenLastCalledWith("");
+});
+
+test.each(["en", "ja", "zh"])("contains no copies of SDK messages for %s", (lang) => {
+  vi.useFakeTimers();
+  for (const code of [WIRE_CODES.INVALID_PAIRING_CODE, WIRE_CODES.EXPIRED]) {
+    expect(html).not.toContain(pairingErrorMessage({ code }, lang));
+  }
+
+  const onHint = vi.fn();
+  const stop = watchConnectionHint(
+    { status: { state: "connecting" }, onStatus: () => () => {} },
+    { lang, delayMs: 1, onHint },
+  );
+  vi.advanceTimersByTime(1);
+  expect(onHint).toHaveBeenCalledOnce();
+  expect(html).not.toContain(onHint.mock.calls[0][0]);
+  stop();
 });

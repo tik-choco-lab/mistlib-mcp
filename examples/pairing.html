@@ -92,7 +92,6 @@
         unpaired: "Unpaired",
         connecting: "Connecting…",
         connected: "Connected to mistl (simulated)",
-        hint: "Still connecting. Check that mistl is open and both devices are online, then keep waiting.",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -109,7 +108,6 @@
         unpaired: "未ペアリング",
         connecting: "接続中…",
         connected: "mistl に接続済み（シミュレーション）",
-        hint: "接続に時間がかかっています。mistl が開いていて、両方の端末がオンラインであることを確認し、そのままお待ちください。",
       },
       zh: {
         title: "离线配对示例",
@@ -126,29 +124,8 @@
         unpaired: "未配对",
         connecting: "正在连接…",
         connected: "已连接到 mistl（模拟）",
-        hint: "仍在连接。请确认 mistl 已打开且两台设备均已联网，然后继续等待。",
       },
     };
-
-    function watchConnectionHint(provider, showConnectionHint, delayMs = 30_000, message = translations.en.hint) {
-      let lastState;
-      let timer;
-
-      function update({ state }) {
-        if (state === lastState) return;
-        lastState = state;
-        clearTimeout(timer);
-        showConnectionHint("");
-        if (state === "connecting") {
-          timer = setTimeout(() => {
-            showConnectionHint(message);
-          }, delayMs);
-        }
-      }
-
-      provider.onStatus(update);
-      update(provider.status);
-    }
 
     function createFakeProvider() {
       let status = { state: "unpaired" };
@@ -193,6 +170,7 @@
     }
   </script>
   <script type="module">
+    import { watchConnectionHint } from "../dist/provider/connection-hint.js";
     import { pairingErrorMessage, WIRE_CODES } from "../dist/wire/errors.js";
 
     const provider = createFakeProvider();
@@ -237,10 +215,14 @@
 
     provider.onStatus(showStatus);
     showStatus(provider.status);
-    watchConnectionHint(provider, (hint) => {
-      hintMessage.textContent = hint;
-      completeButton.hidden = hint === "";
-    }, Number.isInteger(hintDelay) && hintDelay > 0 && hintDelay <= 30_000 ? hintDelay : undefined, messages.hint);
+    watchConnectionHint(provider, {
+      lang: language,
+      delayMs: Number.isInteger(hintDelay) && hintDelay > 0 && hintDelay <= 30_000 ? hintDelay : undefined,
+      onHint(hint) {
+        hintMessage.textContent = hint;
+        completeButton.hidden = hint === "";
+      },
+    });
 
     completeButton.addEventListener("click", () => provider.completeConnection());
     unpairButton.addEventListener("click", () => provider.unpair());
