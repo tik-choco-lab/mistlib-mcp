@@ -16,6 +16,44 @@
 3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。显示配对失败，保留可用的表单，并提示用户从 mistl 获取新的配对码后重试。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
+如果 `connecting` 状态持续 30 秒，请显示提示，保留已保存的配对信息并继续等待。离开 `connecting` 状态时清除提示。此示例由应用分别提供显示连接提示和配对表单错误的回调。传入空字符串即可清除对应消息。移除界面时调用 `stopWatching()`。
+
+```js
+function setupPairingUI(provider, showConnectionHint, showPairingError) {
+  let lastState;
+  let timer;
+  function update({ state }) {
+    if (state === lastState) return;
+    lastState = state;
+    clearTimeout(timer);
+    showConnectionHint("");
+    if (state === "connecting") {
+      timer = setTimeout(() => {
+        showConnectionHint("仍在连接。请确认 mistl 已打开且两台设备均在线，然后继续等待。");
+      }, 30_000);
+    }
+  }
+
+  const unsubscribe = provider.onStatus(update);
+  update(provider.status);
+
+  return {
+    async pairFromUI(code) {
+      showPairingError("");
+      try {
+        await provider.pair(code);
+      } catch {
+        showPairingError("配对失败。请从 mistl 获取新的配对码后重试。");
+      }
+    },
+    stopWatching() {
+      unsubscribe();
+      clearTimeout(timer);
+    },
+  };
+}
+```
+
 #### 首次只读检查
 
 应用显示“已连接到 mistl”（`connected`）后，请对 mistl 说“列出我在 tc-note 里的笔记”。此请求会使用空参数（`{}`）调用只读工具 `note.list`。
