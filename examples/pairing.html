@@ -14,13 +14,14 @@
       <option value="ja" data-message="ja"></option>
       <option value="zh" data-message="zh"></option>
     </select>
-    <p id="code-help"></p>
     <form id="pairing-form">
       <label for="pairing-code" data-message="codeLabel"></label>
       <input id="pairing-code" type="text" autocomplete="off" spellcheck="false"
         aria-describedby="code-help pairing-error">
       <button type="submit" data-message="pair"></button>
+      <button id="try-success" type="submit" data-message="trySuccess"></button>
     </form>
+    <p id="code-help"></p>
     <p id="pairing-error" role="alert"></p>
     <p id="pairing-status" role="status"></p>
     <p id="connection-hint" role="status"></p>
@@ -35,9 +36,10 @@
         en: "English",
         ja: "Japanese",
         zh: "Chinese",
-        help: "Try an incorrect code or the expired code <code>DEMO-2346</code>. Enter <code>DEMO-2345</code> to connect or <code>DEMO-STALL</code> to stay connecting and see the recovery hint (30 seconds by default).",
+        help: "Enter an incorrect code, the expired code <code>DEMO-2346</code>, or <code>DEMO-STALL</code> to stay connecting and see the recovery hint (30 seconds by default).",
         codeLabel: "Pairing code",
         pair: "Pair",
+        trySuccess: "Try successful pairing",
         simulate: "Simulate connection",
         unpair: "Unpair",
         unpaired: "Unpaired",
@@ -53,9 +55,10 @@
         en: "英語",
         ja: "日本語",
         zh: "中国語",
-        help: "誤ったコードや期限切れのコード <code>DEMO-2346</code> を試してください。<code>DEMO-2345</code> を入力すると接続します。<code>DEMO-STALL</code> を入力すると接続中のままになり、既定では30秒後に復旧の案内が表示されます。",
+        help: "誤ったコードや期限切れのコード <code>DEMO-2346</code> を試してください。<code>DEMO-STALL</code> を入力すると接続中のままになり、既定では30秒後に復旧の案内が表示されます。",
         codeLabel: "ペアリングコード",
         pair: "ペアリング",
+        trySuccess: "成功するペアリングを試す",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
         unpaired: "未ペアリング",
@@ -71,9 +74,10 @@
         en: "英语",
         ja: "日语",
         zh: "中文",
-        help: "试试输入错误的配对码或已过期的配对码 <code>DEMO-2346</code>。输入 <code>DEMO-2345</code> 即可连接。输入 <code>DEMO-STALL</code> 会停留在连接中，默认在30秒后显示恢复提示。",
+        help: "试试输入错误的配对码或已过期的配对码 <code>DEMO-2346</code>。输入 <code>DEMO-STALL</code> 会停留在连接中，默认在30秒后显示恢复提示。",
         codeLabel: "配对码",
         pair: "配对",
+        trySuccess: "体验成功配对",
         simulate: "模拟连接",
         unpair: "取消配对",
         unpaired: "未配对",
@@ -152,6 +156,7 @@
     const form = document.querySelector("#pairing-form");
     const field = document.querySelector("#pairing-code");
     const button = form.querySelector("button");
+    const successButton = document.querySelector("#try-success");
     const errorMessage = document.querySelector("#pairing-error");
     const statusMessage = document.querySelector("#pairing-status");
     const hintMessage = document.querySelector("#connection-hint");
@@ -183,6 +188,7 @@
       statusMessage.textContent = messages[state];
       field.readOnly = state !== "unpaired";
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
+      successButton.setAttribute("aria-disabled", String(state !== "unpaired"));
       unpairButton.hidden = state === "unpaired";
     }
 
@@ -200,6 +206,7 @@
       event.preventDefault();
       if (provider.status.state !== "unpaired") return;
 
+      if (event.submitter === successButton) field.value = "DEMO-2345";
       errorMessage.textContent = "";
       field.removeAttribute("aria-invalid");
       try {
