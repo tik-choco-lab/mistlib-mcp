@@ -15,12 +15,14 @@
 
 1. 用户启用 MCP 工具发布时，创建提供程序。通过 `provider.status` 获取初始状态，并用 `provider.onStatus` 订阅状态变化。如果状态为 `unpaired`，提示用户从 mistl 获取一次性配对码，并填入应用的配对表单。提交时调用 `provider.pair(code)`。
 2. 状态为 `connecting` 时显示“正在连接…”。`pair(code)` 成功返回表示配对信息已保存。等到状态变为 `connected` 后，再显示“已连接到 mistl”。
-3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。显示配对失败，保留可用的表单，并提示用户从 mistl 获取新的配对码后重试。
+3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。保持表单可用。如果错误为 `INVALID_PAIRING_CODE`，请提示用户检查输入的配对码。格式检查会在发出任何网络请求之前在本地完成。遇到其他错误时，请提示用户从 mistl 获取新的配对码后重试。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
 如果 `connecting` 状态持续 30 秒，请显示提示，保留已保存的配对信息并继续等待。离开 `connecting` 状态时清除提示。此示例由应用分别提供显示连接提示和配对表单错误的回调。传入空字符串即可清除对应消息。移除界面时调用 `stopWatching()`。
 
 ```js
+import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
   let lastState;
   let timer;
@@ -44,8 +46,10 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
       showPairingError("");
       try {
         await provider.pair(code);
-      } catch {
-        showPairingError("配对失败。请从 mistl 获取新的配对码后重试。");
+      } catch (error) {
+        showPairingError(error?.code === WIRE_CODES.INVALID_PAIRING_CODE
+          ? "请检查输入的配对码后重试。"
+          : "配对失败。请从 mistl 获取新的配对码后重试。");
       }
     },
     stopWatching() {

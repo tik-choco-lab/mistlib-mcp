@@ -15,12 +15,14 @@ tc-books が mistl との連携に対応したら、mistl に「tc-books で『�
 
 1. ユーザーが MCP ツールの公開を有効にしたら、プロバイダーを作成します。初期表示には `provider.status` を使い、`provider.onStatus` で状態の変化を購読します。`unpaired` の場合は、mistl でワンタイムのペアリングコードを取得し、アプリのペアリングフォームに入力するよう案内します。送信時に `provider.pair(code)` を呼び出します。
 2. `connecting` では「接続中…」と表示します。`pair(code)` が正常に完了すると、ペアリングが保存されています。状態が `connected` になってから「mistl に接続済み」と表示します。
-3. 状態が `unpaired` のままでも、`pair(code)` の失敗を捕捉します。ペアリングに失敗したことを表示し、フォームを使える状態に保ち、mistl で新しいコードを取得して再試行するよう案内します。
+3. 状態が `unpaired` のままでも、`pair(code)` の失敗を捕捉します。フォームは使える状態に保ちます。`INVALID_PAIRING_CODE` の場合は、入力したコードを確認するよう案内します。コードの形式は、ネットワークリクエストを送る前にローカルで検証されます。それ以外のエラーでは、mistl で新しいコードを取得して再試行するよう案内します。
 4. ペアリングが保存されていれば、プロバイダーの作成時に自動で再接続が始まります。同じ状態表示を使います。保存済みのペアリングが無効になった場合やゲートウェイを切り替える場合は、`provider.unpair()` の完了を待ってから、初回ペアリングの手順を繰り返します。
 
 `connecting` が 30 秒続いたら案内を表示し、保存済みのペアリングを維持したまま接続を待ちます。`connecting` 以外の状態に変わったら案内を消します。この例では、接続の案内とペアリングフォームのエラーを表示するコールバックをアプリが個別に用意します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。
 
 ```js
+import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
   let lastState;
   let timer;
@@ -44,8 +46,10 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
       showPairingError("");
       try {
         await provider.pair(code);
-      } catch {
-        showPairingError("ペアリングに失敗しました。mistl で新しいコードを取得して再試行してください。");
+      } catch (error) {
+        showPairingError(error?.code === WIRE_CODES.INVALID_PAIRING_CODE
+          ? "入力したコードを確認して再試行してください。"
+          : "ペアリングに失敗しました。mistl で新しいコードを取得して再試行してください。");
       }
     },
     stopWatching() {
