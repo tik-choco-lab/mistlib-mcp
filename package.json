@@ -57,7 +57,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build",
-    "test": "vitest run --pool=threads --maxWorkers=1",
+    "test": "npm run test:all --",
+    "test:quick": "npm run test:all -- src/wire/wire.test.ts src/mcp/server.test.ts",
+    "test:all": "vitest run --pool=threads --maxWorkers=1",
     "build:wasm": "node scripts/build-wasm.mjs",
     "test:interop": "npm run build && cargo build --release --manifest-path noise-wasm/interop/Cargo.toml && node noise-wasm/interop/run.mjs"
   },

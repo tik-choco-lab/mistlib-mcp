@@ -29,7 +29,8 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npm test
+      - name: Run all test suites
+        run: npm run test:all -- --reporter=verbose
       - id: version
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
