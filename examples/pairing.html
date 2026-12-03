@@ -46,8 +46,6 @@
         connecting: "Connecting…",
         connected: "Connected to mistl (simulated)",
         hint: "Still connecting. Check that mistl is open and both devices are online, then keep waiting.",
-        invalid: "Check the code you typed and try again.",
-        failed: "Pairing failed. Get a fresh code from mistl and try again.",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -65,8 +63,6 @@
         connecting: "接続中…",
         connected: "mistl に接続済み（シミュレーション）",
         hint: "接続に時間がかかっています。mistl が開いていて、両方の端末がオンラインであることを確認し、そのままお待ちください。",
-        invalid: "入力したコードを確認して再試行してください。",
-        failed: "ペアリングに失敗しました。mistl で新しいコードを取得して再試行してください。",
       },
       zh: {
         title: "离线配对示例",
@@ -84,8 +80,6 @@
         connecting: "正在连接…",
         connected: "已连接到 mistl（模拟）",
         hint: "仍在连接。请确认 mistl 已打开且两台设备均已联网，然后继续等待。",
-        invalid: "请检查输入的配对码后重试。",
-        failed: "配对失败。请从 mistl 获取新的配对码后重试。",
       },
     };
 
@@ -151,7 +145,9 @@
       };
     }
   </script>
-  <script>
+  <script type="module">
+    import { pairingErrorMessage, WIRE_CODES } from "../dist/wire/errors.js";
+
     const provider = createFakeProvider();
     const form = document.querySelector("#pairing-form");
     const field = document.querySelector("#pairing-code");
@@ -212,12 +208,10 @@
       try {
         await provider.pair(field.value);
       } catch (error) {
-        if (error?.code === "INVALID_PAIRING_CODE") {
+        if (error?.code === WIRE_CODES.INVALID_PAIRING_CODE) {
           field.setAttribute("aria-invalid", "true");
-          errorMessage.textContent = messages.invalid;
-        } else {
-          errorMessage.textContent = messages.failed;
         }
+        errorMessage.textContent = pairingErrorMessage(error, language);
       }
     });
   </script>

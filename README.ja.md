@@ -18,13 +18,13 @@ tc-books が mistl との連携に対応したら、mistl に「tc-books で『�
 3. 状態が `unpaired` のままでも、`pair(code)` の失敗を捕捉します。フォームは使える状態に保ちます。`INVALID_PAIRING_CODE` の場合は、入力したコードを確認するよう案内します。コードの形式は、ネットワークリクエストを送る前にローカルで検証されます。それ以外のエラーでは、mistl で新しいコードを取得して再試行するよう案内します。
 4. ペアリングが保存されていれば、プロバイダーの作成時に自動で再接続が始まります。同じ状態表示を使います。保存済みのペアリングが無効になった場合やゲートウェイを切り替える場合は、`provider.unpair()` の完了を待ってから、初回ペアリングの手順を繰り返します。
 
-[オフラインのペアリング例](examples/pairing.html)を実行するには、ローカルにチェックアウトした HTML ファイルをブラウザーで開いてください。
-ページ内で言語を選ぶか、ローカルファイルの URL に `?lang=ja` を追加してください。
+[ペアリング例](examples/pairing.html)を実行するには、`npm run build` で SDK をビルドし、チェックアウトしたディレクトリで `python3 -m http.server --bind 127.0.0.1` を実行して、`http://127.0.0.1:8000/examples/pairing.html` を開いてください。
+ページ内で言語を選ぶか、ローカル URL に `?lang=ja` を追加してください。
 
 `connecting` が 30 秒続いたら案内を表示し、保存済みのペアリングを維持したまま接続を待ちます。`connecting` 以外の状態に変わったら案内を消します。この例では、接続の案内とペアリングフォームのエラーを表示するコールバックをアプリが個別に用意します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。
 
 ```js
-import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+import { pairingErrorMessage } from "@tik-choco/mistlib-mcp";
 
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
   let lastState;
@@ -50,9 +50,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
       try {
         await provider.pair(code);
       } catch (error) {
-        showPairingError(error?.code === WIRE_CODES.INVALID_PAIRING_CODE
-          ? "入力したコードを確認して再試行してください。"
-          : "ペアリングに失敗しました。mistl で新しいコードを取得して再試行してください。");
+        showPairingError(pairingErrorMessage(error, "ja"));
       }
     },
     stopWatching() {
