@@ -105,11 +105,13 @@ Ajv 的运行时编译要求 CSP 允许生成代码。采用更严格 CSP 的应
 
 ```sh
 npm install
-npm test
+npm run test:all
 npm run build
 ```
 
-`npm test` 运行线协议和 MCP 基础测试套件。`npm run test:all` 会发现所有测试套件，包括安全信道和提供程序集成测试。
+`npm run test:all` 运行全部 Vitest 测试套件，包括安全信道和提供程序集成测试。要快速检查线协议和 MCP 基础功能，请运行 `npm run test:quick`。
+
+发布前必须通过全部测试。可在发布工作流的 **Run all test suites** 步骤中查看各项测试结果。
 仓库中的 npm 配置保留了生成锁文件时所用的对等依赖解析方式。
 
 采用 MPL-2.0 许可证。

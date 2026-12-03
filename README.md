@@ -132,12 +132,16 @@ applications with stricter CSP need a compatible precompiled validator.
 
 ```sh
 npm install
-npm test
+npm run test:all
 npm run build
 ```
 
-`npm test` runs the wire/MCP foundation suite; `npm run test:all`
-discovers all suites, including secure-channel and provider integration.
+`npm run test:all` runs all Vitest suites, including secure-channel and
+provider integration tests. For a quick check of the wire protocol and MCP
+foundation, run `npm run test:quick`.
+
+The release workflow requires the full suite to pass before publishing.
+Its **Run all test suites** step shows the individual test results.
 The checked-in npm configuration preserves the peer resolution used to
 generate the lockfile.
 
