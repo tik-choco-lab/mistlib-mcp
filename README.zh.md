@@ -7,8 +7,14 @@
 
 ## 用法
 
-使用应用中已配置的 mistseed 共享节点。用户启用 MCP 工具发布时，创建提供程序。已保存配对信息时，提供程序会自动重新连接。
-应用界面仅在用户输入一次性配对码后，才使用该配对码调用 `pair(code)`。
+使用应用中已配置的 mistseed 共享节点。
+
+### 首次配对与恢复
+
+1. 用户启用 MCP 工具发布时，创建提供程序。通过 `provider.status` 获取初始状态，并用 `provider.onStatus` 订阅状态变化。如果状态为 `unpaired`，提示用户从 mistl 获取一次性配对码，并填入应用的配对表单。提交时调用 `provider.pair(code)`。
+2. 状态为 `connecting` 时显示“正在连接…”。`pair(code)` 成功返回表示配对信息已保存。等到状态变为 `connected` 后，再显示“已连接到 mistl”。
+3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。显示配对失败，保留可用的表单，并提示用户从 mistl 获取新的配对码后重试。
+4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
 ```ts
 import { createProvider } from "@tik-choco/mistlib-mcp";

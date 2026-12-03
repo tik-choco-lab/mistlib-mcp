@@ -8,10 +8,14 @@ The package does not depend on mistlib or create a network node.
 
 ## Usage
 
-Use the application's existing, configured mistseed shared node. Create
-the provider when the user enables MCP publication; a saved pairing
-reconnects automatically. The application's UI calls `pair(code)` only
-with a one-time code entered by the user.
+Use the application's existing, configured mistseed shared node.
+
+### First pairing and recovery
+
+1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
+2. Show “Connecting…” during `connecting`. A resolved `pair(code)` means the pairing was saved. Wait for `connected` before showing “Connected to mistl”.
+3. Catch a rejected `pair(code)` even if the state stays `unpaired`. Show that pairing failed, keep the form available, and ask the user to get a fresh code from mistl and try again.
+4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
 ```ts
 import { createProvider } from "@tik-choco/mistlib-mcp";
