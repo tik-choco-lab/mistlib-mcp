@@ -1,3 +1,5 @@
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh.md)
+
 # @tik-choco/mistlib-mcp
 
 Transport-independent TypeScript/ESM SDK for browser applications
