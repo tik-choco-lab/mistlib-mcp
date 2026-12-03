@@ -19,6 +19,10 @@ Use the application's existing, configured mistseed shared node.
 3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available. For `INVALID_PAIRING_CODE`, ask the user to check the code they typed. The format check runs locally before any network request. For other failures, ask the user to get a fresh code from mistl and try again.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
+Open the [offline pairing example](examples/pairing.html) directly in a browser
+from a local checkout. Press Enter with an incorrect code, then try
+`DEMO-2345` to see the fake provider move from Connecting to Connected.
+
 After 30 seconds of continuous `connecting`, show a hint and keep waiting with the saved pairing intact. Clear the hint when the provider leaves `connecting`. In this example, the app supplies separate UI callbacks for the connection hint and the pairing form error. An empty string clears the corresponding message. Call `stopWatching()` when the UI is removed.
 
 ```js

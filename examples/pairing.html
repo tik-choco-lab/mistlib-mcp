@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline pairing example</title>
+</head>
+<body>
+  <main>
+    <h1>Offline pairing example</h1>
+    <p id="code-help">Try an incorrect code, then enter <code>DEMO-2345</code> to simulate pairing.</p>
+    <form id="pairing-form">
+      <label for="pairing-code">Pairing code</label>
+      <input id="pairing-code" type="text" autocomplete="off" spellcheck="false"
+        aria-describedby="code-help pairing-error">
+      <button type="submit">Pair</button>
+    </form>
+    <p id="pairing-error" role="alert"></p>
+    <p id="pairing-status" role="status"></p>
+  </main>
+  <script>
+    function createFakeProvider() {
+      let status = { state: "unpaired" };
+      const listeners = new Set();
+
+      function emit(state) {
+        status = { state };
+        for (const listener of listeners) listener(status);
+      }
+
+      return {
+        get status() {
+          return status;
+        },
+        onStatus(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        async pair(code) {
+          // Accept only the sample code. No gateway or storage is involved.
+          if (code.trim().toUpperCase() !== "DEMO-2345") {
+            throw Object.assign(new Error("Invalid demo code"), { code: "INVALID_PAIRING_CODE" });
+          }
+          emit("connecting");
+          setTimeout(() => emit("connected"), 2000);
+        },
+      };
+    }
+
+    const provider = createFakeProvider();
+    const form = document.querySelector("#pairing-form");
+    const field = document.querySelector("#pairing-code");
+    const button = form.querySelector("button");
+    const errorMessage = document.querySelector("#pairing-error");
+    const statusMessage = document.querySelector("#pairing-status");
+    const messages = {
+      unpaired: "Unpaired",
+      connecting: "Connecting…",
+      connected: "Connected to mistl (simulated)",
+    };
+
+    function showStatus({ state }) {
+      statusMessage.textContent = messages[state];
+      field.readOnly = state !== "unpaired";
+      button.setAttribute("aria-disabled", String(state !== "unpaired"));
+    }
+
+    provider.onStatus(showStatus);
+    showStatus(provider.status);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (provider.status.state !== "unpaired") return;
+
+      errorMessage.textContent = "";
+      field.removeAttribute("aria-invalid");
+      try {
+        await provider.pair(field.value);
+      } catch (error) {
+        if (error?.code === "INVALID_PAIRING_CODE") {
+          field.setAttribute("aria-invalid", "true");
+          errorMessage.textContent = "Check the code you typed and try again.";
+        } else {
+          errorMessage.textContent = "Pairing failed. Try again.";
+        }
+      }
+    });
+  </script>
+</body>
+</html>
