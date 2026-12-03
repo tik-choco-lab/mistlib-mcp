@@ -101,7 +101,8 @@ export const MAX_PAIRING_CODE_CHARS = 64;
 /** Crockford base32 normalisation: drop spaces/hyphens, uppercase, I/L -> 1, O -> 0. */
 export function normalizePairingCode(code: string): string {
   if (typeof code !== "string") return invalid("pairing code must be a string");
-  const n = code.replace(/[\s-]/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
+  const n = code.replace(/[\p{White_Space}-]/gu, "").replace(/[a-z]/g, c => c.toUpperCase())
+    .replace(/[IL]/g, "1").replace(/O/g, "0");
   if (n.length < MIN_PAIRING_CODE_CHARS || n.length > MAX_PAIRING_CODE_CHARS || [...n].some(c => !CROCKFORD.includes(c)))
     return invalid("invalid pairing code");
   return n;
