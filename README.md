@@ -20,8 +20,8 @@ Use the application's existing, configured mistseed shared node.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
 Open the [offline pairing example](examples/pairing.html?lang=en) directly in a browser
-from a local checkout. Press Enter with an incorrect code, then try
-`DEMO-2345` to see the fake provider move from Connecting to Connected.
+from a local checkout. Choose **Try successful pairing** to see the simulated
+connection move from Connecting to Connected without typing a code.
 Use `DEMO-STALL` to see the recovery hint after 30 seconds. The demo keeps
 the simulated pairing active while you wait. Choose **Simulate connection**
 or **Unpair** to clear the hint. Append `&hintDelayMs=1000` to the local
