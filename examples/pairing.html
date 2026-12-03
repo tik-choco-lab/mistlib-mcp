@@ -4,6 +4,53 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title></title>
+  <style>
+    main {
+      max-width: 36rem;
+      margin: 1rem auto;
+      padding: 0 0.5rem;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+
+    form {
+      margin-top: 1rem;
+    }
+
+    select, input, button {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 44px;
+      margin-top: 0.25rem;
+      padding: 0.5rem;
+      font: inherit;
+      font-size: max(16px, 1rem);
+    }
+
+    #pairing-error:not(:empty),
+    #pairing-status:not(:empty),
+    #connection-hint:not(:empty) {
+      padding: 0.5rem 0.75rem;
+      border-inline-start: 0.25rem solid currentColor;
+    }
+
+    #pairing-error {
+      color: #8a1c1c;
+      background: #fff1f1;
+      font-weight: 700;
+    }
+
+    #pairing-status {
+      color: #174578;
+      background: #edf5ff;
+      font-weight: 600;
+    }
+
+    #connection-hint {
+      color: #694b00;
+      background: #fff6d8;
+      border-inline-start-style: dashed;
+    }
+  </style>
 </head>
 <body>
   <main>
