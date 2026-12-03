@@ -18,13 +18,13 @@
 3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。保持表单可用。如果错误为 `INVALID_PAIRING_CODE`，请提示用户检查输入的配对码。格式检查会在发出任何网络请求之前在本地完成。遇到其他错误时，请提示用户从 mistl 获取新的配对码后重试。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
-要运行[离线配对示例](examples/pairing.html)，请在浏览器中打开本地检出的 HTML 文件。
-可在页面上选择语言，也可在本地文件的 URL 末尾添加 `?lang=zh`。
+要运行[配对示例](examples/pairing.html)，请运行 `npm run build` 构建 SDK，在检出目录运行 `python3 -m http.server --bind 127.0.0.1`，然后打开 `http://127.0.0.1:8000/examples/pairing.html`。
+可在页面上选择语言，也可在本地 URL 末尾添加 `?lang=zh`。
 
 如果 `connecting` 状态持续 30 秒，请显示提示，保留已保存的配对信息并继续等待。离开 `connecting` 状态时清除提示。此示例由应用分别提供显示连接提示和配对表单错误的回调。传入空字符串即可清除对应消息。移除界面时调用 `stopWatching()`。
 
 ```js
-import { WIRE_CODES } from "@tik-choco/mistlib-mcp";
+import { pairingErrorMessage } from "@tik-choco/mistlib-mcp";
 
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
   let lastState;
@@ -50,9 +50,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
       try {
         await provider.pair(code);
       } catch (error) {
-        showPairingError(error?.code === WIRE_CODES.INVALID_PAIRING_CODE
-          ? "请检查输入的配对码后重试。"
-          : "配对失败。请从 mistl 获取新的配对码后重试。");
+        showPairingError(pairingErrorMessage(error, "zh"));
       }
     },
     stopWatching() {
