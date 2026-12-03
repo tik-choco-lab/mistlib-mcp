@@ -19,13 +19,16 @@ Use the application's existing, configured mistseed shared node.
 3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available. For `INVALID_PAIRING_CODE`, ask the user to check the code they typed. The format check runs locally before any network request. For other failures, ask the user to get a fresh code from mistl and try again.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
-Open the [offline pairing example](examples/pairing.html?lang=en) directly in a browser
-from a local checkout. Choose **Try successful pairing** to see the simulated
+To run the [offline pairing example](examples/pairing.html), open the HTML file
+in your browser from a local checkout.
+Choose a language on the page or add `?lang=en`, `?lang=ja`, or `?lang=zh` to the local file URL.
+Choose **Try successful pairing** to see the simulated
 connection move from Connecting to Connected without typing a code.
 Use `DEMO-STALL` to see the recovery hint after 30 seconds. The demo keeps
 the simulated pairing active while you wait. Choose **Simulate connection**
-or **Unpair** to clear the hint. Append `&hintDelayMs=1000` to the local
-file URL to try the same flow with a one-second delay.
+or **Unpair** to clear the hint. Add `?hintDelayMs=1000` to the local file URL
+(or append `&hintDelayMs=1000` if it already has a query string) to try the
+same flow with a one-second delay.
 
 After 30 seconds of continuous `connecting`, show a hint and keep waiting with the saved pairing intact. Clear the hint when the provider leaves `connecting`. In this example, the app supplies separate UI callbacks for the connection hint and the pairing form error. An empty string clears the corresponding message. Call `stopWatching()` when the UI is removed.
 
