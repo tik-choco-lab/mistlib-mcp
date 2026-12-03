@@ -16,6 +16,44 @@
 3. 状態が `unpaired` のままでも、`pair(code)` の失敗を捕捉します。ペアリングに失敗したことを表示し、フォームを使える状態に保ち、mistl で新しいコードを取得して再試行するよう案内します。
 4. ペアリングが保存されていれば、プロバイダーの作成時に自動で再接続が始まります。同じ状態表示を使います。保存済みのペアリングが無効になった場合やゲートウェイを切り替える場合は、`provider.unpair()` の完了を待ってから、初回ペアリングの手順を繰り返します。
 
+`connecting` が 30 秒続いたら案内を表示し、保存済みのペアリングを維持したまま接続を待ちます。`connecting` 以外の状態に変わったら案内を消します。この例では、接続の案内とペアリングフォームのエラーを表示するコールバックをアプリが個別に用意します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。
+
+```js
+function setupPairingUI(provider, showConnectionHint, showPairingError) {
+  let lastState;
+  let timer;
+  function update({ state }) {
+    if (state === lastState) return;
+    lastState = state;
+    clearTimeout(timer);
+    showConnectionHint("");
+    if (state === "connecting") {
+      timer = setTimeout(() => {
+        showConnectionHint("接続中です。mistl が開いていて、両方の端末がオンラインであることを確認し、そのままお待ちください。");
+      }, 30_000);
+    }
+  }
+
+  const unsubscribe = provider.onStatus(update);
+  update(provider.status);
+
+  return {
+    async pairFromUI(code) {
+      showPairingError("");
+      try {
+        await provider.pair(code);
+      } catch {
+        showPairingError("ペアリングに失敗しました。mistl で新しいコードを取得して再試行してください。");
+      }
+    },
+    stopWatching() {
+      unsubscribe();
+      clearTimeout(timer);
+    },
+  };
+}
+```
+
 #### 最初の読み取り確認
 
 アプリに「mistl に接続済み」（`connected`）と表示されたら、mistl に「tc-note のノートを一覧表示して」と頼みます。このリクエストは読み取り専用の `note.list` ツールを空の引数（`{}`）で呼び出します。

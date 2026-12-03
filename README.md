@@ -17,6 +17,44 @@ Use the application's existing, configured mistseed shared node.
 3. Catch a rejected `pair(code)` even if the state stays `unpaired`. Show that pairing failed, keep the form available, and ask the user to get a fresh code from mistl and try again.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
+After 30 seconds of continuous `connecting`, show a hint and keep waiting with the saved pairing intact. Clear the hint when the provider leaves `connecting`. In this example, the app supplies separate UI callbacks for the connection hint and the pairing form error. An empty string clears the corresponding message. Call `stopWatching()` when the UI is removed.
+
+```js
+function setupPairingUI(provider, showConnectionHint, showPairingError) {
+  let lastState;
+  let timer;
+  function update({ state }) {
+    if (state === lastState) return;
+    lastState = state;
+    clearTimeout(timer);
+    showConnectionHint("");
+    if (state === "connecting") {
+      timer = setTimeout(() => {
+        showConnectionHint("Still connecting. Check that mistl is open and both devices are online, then keep waiting.");
+      }, 30_000);
+    }
+  }
+
+  const unsubscribe = provider.onStatus(update);
+  update(provider.status);
+
+  return {
+    async pairFromUI(code) {
+      showPairingError("");
+      try {
+        await provider.pair(code);
+      } catch {
+        showPairingError("Pairing failed. Get a new code from mistl and try again.");
+      }
+    },
+    stopWatching() {
+      unsubscribe();
+      clearTimeout(timer);
+    },
+  };
+}
+```
+
 #### First read-only check
 
 Once the app shows “Connected to mistl” (`connected`), ask mistl “List my notes from tc-note.” This uses the read-only `note.list` tool with empty arguments (`{}`).
