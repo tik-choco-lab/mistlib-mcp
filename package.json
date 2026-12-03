@@ -50,6 +50,8 @@
     "spec",
     "vectors",
     "README.md",
+    "README.ja.md",
+    "README.zh.md",
     "LICENSE"
   ],
   "scripts": {

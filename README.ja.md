@@ -1,0 +1,117 @@
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh.md)
+
+# @tik-choco/mistlib-mcp
+
+ブラウザーアプリケーションが自身の機能を MCP ツールとして mistl に公開するための、トランスポートに依存しない TypeScript/ESM SDK です。
+このパッケージは mistlib に依存せず、ネットワークノードも作成しません。
+
+## 使い方
+
+アプリケーションで設定済みの mistseed 共有ノードを使います。
+ユーザーが MCP ツールの公開を有効にしたときにプロバイダーを作成します。ペアリングが保存されていれば、自動で再接続します。
+アプリケーションの UI では、ユーザーが入力したワンタイムコードを使う場合に限り `pair(code)` を呼び出します。
+
+```ts
+import { createProvider } from "@tik-choco/mistlib-mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+import { listNotes, createNote } from "./notes.js";
+const provider = createProvider({ namespace: "tc-note", title: "Notes",
+  transport: fromMistseed(node),
+  confirm: ({ name, arguments: args }) => window.confirm(`${name}: ${JSON.stringify(args)}`),
+});
+provider.registerTool("note.list", { inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true } }, () => listNotes());
+provider.registerTool("note.create", { inputSchema: { type: "object", properties: { title: { type: "string" } },
+  required: ["title"], additionalProperties: false } }, (args, { signal }) => createNote(String(args.title), signal));
+const pairFromUI = (code: string) => provider.pair(code);
+const forgetFromUI = () => provider.unpair();
+const stopPublishing = () => provider.dispose();
+```
+
+既定では、オリジン単位の `localStorage` を使用し、ゲートウェイとのペアリングをすべての名前空間で共有します。
+プロバイダーの Ed25519 リーフ鍵には、IndexedDB に保存されるエクスポート不可の WebCrypto 秘密鍵を使用します。
+保存されたペアリングには Noise の静的鍵の情報が含まれるため、機密情報として扱ってください。同一オリジンのスクリプトは同じ信頼境界を共有します。
+Web Locks は、名前空間ごとにアクティブな接続を 1 つに制限します。Web Locks が使えない場合、各プロバイダーは独立して動作するため、ゲートウェイは同じ名前空間からの重複接続を拒否する必要があります。
+`status` と `onStatus` では、状態とゲートウェイの DID 鍵の SHA-256 フィンガープリントを取得できます。
+`dispose()` はペアリングを保持したままルームとロックを解放し、`unpair()` はオリジンのペアリングを削除して公開を停止します。
+書き込みは既定で拒否されます。ツールハンドラーは、アプリケーション固有の認可を適用し、キャンセルを確認し、変更を確定する前に状態を再検証する必要があります。
+ゲートウェイとのハンドシェイクと制御ペイロードの仕様は、[プロバイダーランタイム v1](spec/provider-runtime-v1.md) を参照してください。
+
+## 低レベルの MCP サーバー
+
+```ts
+import { McpServer, type McpTransport } from "@tik-choco/mistlib-mcp";
+
+// Supply a directed, authenticated session transport for one peer.
+declare const transport: McpTransport;
+const server = new McpServer({
+  namespace: "notes",
+  transport,
+  confirm: async ({ name, arguments: args, signal }) => {
+    // Replace with a user-visible application confirmation; fail closed.
+    return !signal.aborted && window.confirm(`${name}: ${JSON.stringify(args)}`);
+  },
+});
+
+const unregister = server.registerTool("get", {
+  title: "Get a note",
+  description: "Fetch a note the current user can access.",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string" } },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true },
+}, async (args, { signal }) => {
+  signal.throwIfAborted();
+  // Perform your application's own ACL checks and read the data here.
+  return { id: args.id };
+});
+
+// On removal or session shutdown:
+unregister();
+server.dispose();
+```
+
+各ツールのリスクは `toolRisk(annotations)` で決まります。`readOnlyHint: true` は読み取り、それ以外で `destructiveHint: false` が指定されていれば書き込み、残りはヒントの指定がない場合も含めて破壊的な操作です。
+書き込みツールや破壊的なツールを登録するには、`risk` を受け取る `confirm` が必要です。非破壊的な書き込みには `destructiveHint: false` を明示してください。
+`tools/call` では、一覧に掲載されたツール定義のダイジェストを `_meta["mistl/definitionDigest"]` に指定します（`definitionDigest` を参照）。定義がその後変更されていれば、サーバーは実行を拒否します。
+
+MCP サーバーの各インスタンスは、認証済みのピアセッション 1 つに対応します。
+トランスポートは、平文のネットワークパケットではなく、完全な JSON-RPC メッセージの UTF-8 バイト列を受け渡します。
+サーバーを作成する前に認可を行い、安全な通信チャネルを確立してください。切断時にはサーバーを破棄し、保留中の書き込みを再実行しないでください。
+デーモンはプロバイダー内の名前を公開名に対応付けます。
+
+## ワイヤー API
+
+* `encodeWire` / `decodeWire` は、バージョン付きの JSON エンベロープを検証します。
+* `canonicalJson` / `canonicalBytes` は、決定的な JSON 表現を生成します。
+* `splitFrames` / `FrameReassembler` は、渡された認証付きの `FrameCipher` を使います。暗号化前のデータは最大 12,431 バイトです（12 KiB の JSON チャンクと認証付きヘッダー）。接続中のピアセッション間で `ReassemblyBudget` を共有し、定期的に `expire()` を呼び出してください。このメソッドは破棄したレコードの数を返します。セッション終了時は `close()` を呼び出してください。不完全なレコードが期限切れになり、同期が維持されているか不明な場合は、順序付き暗号セッションを再確立してください。
+* `verifyTicket` / `verifyGrant` は、渡された Ed25519 検証器を使い、所有者、インスタンス、有効性、エポック、失効状態、署名を検証します。
+* `publicToolName` / `isPublicToolName` は、名前空間のルーティングに使う名前を検証します。
+
+仕様は [ワイヤー v1](spec/wire-v1.md)、相互運用性のテストベクターは [フィクスチャ](vectors/wire-v1.json) を参照してください。
+
+低レベルの `McpServer` 自体は認証を行いません。`createProvider` が認証済みチャネルを確立し、ライフサイクルとリーダーシップを管理します。
+ゲートウェイはカタログの承認と付与された権限を適用し、アプリケーションは独自のアクセス制御を適用する必要があります。ユーザーへの確認を行う場合も、これらの制御は必要です。
+JSON Schema の検証には Ajv 2020-12 を使用し、利用できるスキーマの機能は制限されています（参照、ID、アンカー、パターン、フォーマットは使用できません）。
+Ajv の実行時コンパイルには、コード生成を許可する CSP が必要です。より厳格な CSP を使うアプリケーションでは、互換性のある事前コンパイル済みのバリデーターが必要です。
+
+## 変更履歴
+
+* 0.2.0：再接続に `Noise_IK` を使い、プロバイダーチケットにプロバイダーの Noise 鍵（`nk`）を含めるようになりました。ゲートウェイの再起動後も再ペアリングは不要です。名前空間の承認を示す権限情報はプロバイダーが保存し、再接続時に提示します。0.1.0 とはワイヤープロトコルの互換性がないため、アップグレード後は再ペアリングしてください。
+
+## 開発
+
+```sh
+npm install
+npm test
+npm run build
+```
+
+`npm test` はワイヤーと MCP の基盤テストスイートを実行します。`npm run test:all` は、セキュアチャネルとプロバイダーの統合テストを含むすべてのスイートを検出します。
+リポジトリの npm 設定は、ロックファイル生成時に使用したピア依存関係の解決方法を維持します。
+
+ライセンスは MPL-2.0 です。

@@ -1,0 +1,115 @@
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh.md)
+
+# @tik-choco/mistlib-mcp
+
+这是一个独立于传输层的 TypeScript/ESM SDK，供浏览器应用将自身功能作为 MCP 工具发布给 mistl。
+此软件包不依赖 mistlib，也不会创建网络节点。
+
+## 用法
+
+使用应用中已配置的 mistseed 共享节点。用户启用 MCP 工具发布时，创建提供程序。已保存配对信息时，提供程序会自动重新连接。
+应用界面仅在用户输入一次性配对码后，才使用该配对码调用 `pair(code)`。
+
+```ts
+import { createProvider } from "@tik-choco/mistlib-mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+import { listNotes, createNote } from "./notes.js";
+const provider = createProvider({ namespace: "tc-note", title: "Notes",
+  transport: fromMistseed(node),
+  confirm: ({ name, arguments: args }) => window.confirm(`${name}: ${JSON.stringify(args)}`),
+});
+provider.registerTool("note.list", { inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true } }, () => listNotes());
+provider.registerTool("note.create", { inputSchema: { type: "object", properties: { title: { type: "string" } },
+  required: ["title"], additionalProperties: false } }, (args, { signal }) => createNote(String(args.title), signal));
+const pairFromUI = (code: string) => provider.pair(code);
+const forgetFromUI = () => provider.unpair();
+const stopPublishing = () => provider.dispose();
+```
+
+默认使用按源隔离的 `localStorage`，各命名空间共用同一份网关配对信息。
+提供程序的默认 Ed25519 叶密钥是存储在 IndexedDB 中的不可导出 WebCrypto 私钥。
+保存的配对信息包含 Noise 静态密钥材料，必须保密。同源脚本共享这一信任边界。
+Web Locks 将每个命名空间的活动连接限制为一个。如果 Web Locks 不可用，各提供程序会独立运行，网关必须拒绝同一命名空间的重复活动连接。
+`status` 和 `onStatus` 提供状态及网关 DID 密钥的 SHA-256 指纹。
+`dispose()` 释放房间和锁，同时保留配对信息。`unpair()` 删除该源的配对信息并停止发布。
+默认拒绝写入。工具处理函数仍须执行应用自身的授权检查、检查操作是否已取消，并在提交更改前重新验证状态。
+有关网关握手和控制载荷的约定，请参阅[提供程序运行时 v1](spec/provider-runtime-v1.md)。
+
+## 底层 MCP 服务器
+
+```ts
+import { McpServer, type McpTransport } from "@tik-choco/mistlib-mcp";
+
+// Supply a directed, authenticated session transport for one peer.
+declare const transport: McpTransport;
+const server = new McpServer({
+  namespace: "notes",
+  transport,
+  confirm: async ({ name, arguments: args, signal }) => {
+    // Replace with a user-visible application confirmation; fail closed.
+    return !signal.aborted && window.confirm(`${name}: ${JSON.stringify(args)}`);
+  },
+});
+
+const unregister = server.registerTool("get", {
+  title: "Get a note",
+  description: "Fetch a note the current user can access.",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string" } },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true },
+}, async (args, { signal }) => {
+  signal.throwIfAborted();
+  // Perform your application's own ACL checks and read the data here.
+  return { id: args.id };
+});
+
+// On removal or session shutdown:
+unregister();
+server.dispose();
+```
+
+每个工具的风险级别由 `toolRisk(annotations)` 决定。`readOnlyHint: true` 表示读取，否则 `destructiveHint: false` 表示写入，其余情况（包括未提供提示）均视为破坏性操作。
+注册写入或破坏性工具时，必须提供接收 `risk` 的 `confirm` 函数。非破坏性写入应显式设置 `destructiveHint: false`。
+`tools/call` 必须在 `_meta["mistl/definitionDigest"]` 中携带列表所示工具定义的摘要（参见 `definitionDigest`）。如果工具定义后来发生了变化，服务器会拒绝执行。
+
+每个 MCP 服务器实例仅用于一个已认证的对端会话。传输层传递完整 JSON-RPC 消息的 UTF-8 字节，而非明文网络数据包。
+创建服务器前，请完成授权并建立安全信道。断开连接时，请释放服务器，且不要重放待处理的写入操作。
+守护进程将提供程序的本地名称映射为公开名称。
+
+## 线协议 API
+
+* `encodeWire` / `decodeWire` 验证带版本的 JSON 信封。
+* `canonicalJson` / `canonicalBytes` 生成确定性的 JSON 表示。
+* `splitFrames` / `FrameReassembler` 使用传入的、支持认证加密的 `FrameCipher`。加密前的明文最多为 12,431 字节（一个 12 KiB 的 JSON 分块及其经过认证的头部）。活动的对端会话应共享一个 `ReassemblyBudget`，定期调用 `expire()`（返回丢弃的记录数），并在会话结束时调用 `close()`。如果有未完整接收的记录过期，且无法确定双方是否仍同步，请重新建立要求按序处理的加密会话。
+* `verifyTicket` / `verifyGrant` 使用传入的 Ed25519 验证器检查所有者、实例、有效性、纪元、吊销状态和签名。
+* `publicToolName` / `isPublicToolName` 验证用于命名空间路由的名称。
+
+有关协议约定，请参阅[线协议 v1](spec/wire-v1.md)。互操作性测试向量见[测试数据](vectors/wire-v1.json)。
+
+底层 `McpServer` 本身不负责认证。`createProvider` 负责建立经过认证的信道，并管理生命周期及领导权。
+网关必须执行目录审批和授予的权限，应用必须执行自身的访问控制。即使有用户确认，也必须执行这些控制。
+JSON Schema 使用 Ajv 2020-12 进行验证，仅支持受限的模式子集（不支持引用、ID、锚点、模式匹配或格式）。
+Ajv 的运行时编译要求 CSP 允许生成代码。采用更严格 CSP 的应用需要使用兼容的预编译验证器。
+
+## 变更记录
+
+* 0.2.0：重新连接使用 `Noise_IK`，提供程序票据包含其 Noise 密钥（`nk`），因此网关重启后无需重新配对。提供程序会保存命名空间的批准授权，并在重新连接时出示。这一版本的线协议与 0.1.0 不兼容，升级后请重新配对。
+
+## 开发
+
+```sh
+npm install
+npm test
+npm run build
+```
+
+`npm test` 运行线协议和 MCP 基础测试套件。`npm run test:all` 会发现所有测试套件，包括安全信道和提供程序集成测试。
+仓库中的 npm 配置保留了生成锁文件时所用的对等依赖解析方式。
+
+采用 MPL-2.0 许可证。
