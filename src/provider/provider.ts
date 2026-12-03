@@ -8,6 +8,7 @@ import { isOrigin, isProviderTicket, isNamespaceGrant } from "../wire/credential
 import type { ProviderTicket, NamespaceGrant } from "../wire/credentials.js";
 import { MCP_VERSION, MAX_TOOLS, encodeWire } from "../wire/messages.js";
 import { splitFrames, FrameReassembler } from "../wire/framing.js";
+import { WIRE_CODES, WireError } from "../wire/errors.js";
 import { pairInitiator, reconnectInitiator, bindSession, generateStaticKeypair, normalizePairingCode, ed25519PublicKeyFromDidKey } from "../wire/noise-session.js";
 import type { BindingSigner, NoiseHandshake, StaticKeypair, ClosableFrameCipher, SecureSession } from "../wire/noise-session.js";
 import { createOriginSigner } from "./identity.js";
@@ -137,7 +138,14 @@ class Runtime implements Provider {
   pair(code: string): Promise<void> {
     if (this.disposed || this.pairing) return Promise.reject(new Error("Pairing unavailable"));
     let normalized: string;
-    try { normalized = normalizePairingCode(code); } catch (error) { return Promise.reject(error); }
+    try {
+      normalized = normalizePairingCode(code);
+    } catch (error) {
+      if (error instanceof WireError && error.code === WIRE_CODES.INVALID_MESSAGE) {
+        return Promise.reject(new WireError(WIRE_CODES.INVALID_PAIRING_CODE, error.message));
+      }
+      return Promise.reject(error);
+    }
     const controller = this.pairController = new AbortController();
     const deadline = setTimeout(() => { this.update("error"); controller.abort(); }, PAIR_TIMEOUT);
     const promise = this.lock(`mist-mcp:v1:${this.origin}:pair`, controller.signal, async () => {
