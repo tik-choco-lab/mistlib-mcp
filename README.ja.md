@@ -23,7 +23,10 @@ import * as node from "@tik-choco/mistseed/node";
 import { listNotes, createNote } from "./notes.js";
 const provider = createProvider({ namespace: "tc-note", title: "Notes",
   transport: fromMistseed(node),
-  confirm: ({ name, arguments: args }) => window.confirm(`${name}: ${JSON.stringify(args)}`),
+  confirm: ({ name, arguments: args, signal }) => {
+    if (signal.aborted || name !== "note.create" || typeof args.title !== "string") return false;
+    return window.confirm(`タイトルが ${JSON.stringify(args.title)} のノートを作成しますか？`);
+  },
 });
 provider.registerTool("note.list", { inputSchema: { type: "object", additionalProperties: false },
   annotations: { readOnlyHint: true } }, () => listNotes());
