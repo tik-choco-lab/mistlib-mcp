@@ -17,6 +17,12 @@ Use the application's existing, configured mistseed shared node.
 3. Catch a rejected `pair(code)` even if the state stays `unpaired`. Show that pairing failed, keep the form available, and ask the user to get a fresh code from mistl and try again.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
+#### First read-only check
+
+Once the app shows “Connected to mistl” (`connected`), ask mistl “List my notes from tc-note.” This uses the read-only `note.list` tool with empty arguments (`{}`).
+
+If the app has notes, mistl should list them. A successful empty list (`[]`) means the app was read successfully and has no notes. If mistl reports an error or the request times out, the check failed.
+
 ```ts
 import { createProvider } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
