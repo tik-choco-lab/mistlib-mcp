@@ -12,6 +12,12 @@ If tc-books adds a mistl integration, you could ask mistl, “Find *The Little P
 
 Use the application's existing, configured mistseed shared node.
 
+### Pair an app with mistl
+
+Get a one-time pairing code from mistl and enter it in the app’s pairing form. Once the app is connected, mistl can use the tools the app publishes.
+
+To try the flow offline, open the [pairing demo](examples/pairing.html) as described below and choose **Try successful pairing**. No real code is needed.
+
 ### Quick start
 
 This creates a provider, shows its connection status, publishes one read-only tool, and pairs from your form with error handling. Call `pairFromUI(code)` when the user submits a pairing code.
