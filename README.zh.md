@@ -172,6 +172,8 @@ server.dispose();
 注册写入或破坏性工具时，必须提供接收 `risk` 的 `confirm` 函数。非破坏性写入应显式设置 `destructiveHint: false`。
 `tools/call` 必须在 `_meta["mistl/definitionDigest"]` 中携带列表所示工具定义的摘要（参见 `definitionDigest`）。如果工具定义后来发生了变化，服务器会拒绝执行。
 
+如需向用户说明某次调用的作用，可将确认请求传给 `confirmSummary(request, lang)`。它返回工具名、风险级别、目标参数（如 `id` 或 `noteId`）、其余要发送的参数，以及可直接显示的 `text`（例如 `window.confirm(confirmSummary(request, lang).text)`）。过长的值会被截断。支持英语（`en`）、日语（`ja`）和中文（`zh`），不支持的语言默认显示英语。
+
 每个 MCP 服务器实例仅用于一个已认证的对端会话。传输层传递完整 JSON-RPC 消息的 UTF-8 字节，而非明文网络数据包。
 创建服务器前，请完成授权并建立安全信道。断开连接时，请释放服务器，且不要重放待处理的写入操作。
 守护进程将提供程序的本地名称映射为公开名称。

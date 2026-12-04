@@ -173,6 +173,14 @@ registered without `confirm`, which receives the `risk`. Set
 `_meta["mistl/definitionDigest"]` (see `definitionDigest`); the server
 refuses to run a tool whose definition has since changed.
 
+To show users what a call will do, pass the confirmation request to
+`confirmSummary(request, lang)`. It returns the tool, its risk, the target
+argument (such as `id` or `noteId`) and the other arguments being sent, plus
+a ready-made `text`, for example
+`window.confirm(confirmSummary(request, lang).text)`. Long values are
+shortened. Labels are available in English (`en`), Japanese (`ja`), and
+Chinese (`zh`); unsupported languages use English.
+
 MCP server instances are scoped to one authenticated peer session. The
 transport passes complete JSON-RPC UTF-8 bytes, not plaintext network
 packets. Establish authorization and the secure channel before creating
