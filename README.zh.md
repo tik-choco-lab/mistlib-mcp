@@ -11,6 +11,38 @@
 
 使用应用中已配置的 mistseed 共享节点。
 
+### 快速开始
+
+下面的最小示例会创建提供程序、显示连接状态、发布一个只读工具，并通过表单进行配对和错误提示。用户提交配对码时调用 `pairFromUI(code)`。
+
+```ts
+import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "en";
+const statusLabel = document.querySelector("#mcp-status")!;
+const pairingError = document.querySelector("#mcp-pairing-error")!;
+
+const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+statusLabel.textContent = statusMessage(provider.status, lang);
+provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+provider.registerTool("note.list", {
+  inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true },
+}, () => [{ title: "Shopping list" }]);
+
+async function pairFromUI(code: string) {
+  pairingError.textContent = "";
+  try {
+    await provider.pair(code);
+  } catch (error) {
+    pairingError.textContent = pairingErrorMessage(error, lang);
+  }
+}
+```
+
 ### 首次配对与恢复
 
 1. 用户启用 MCP 工具发布时，创建提供程序。通过 `provider.status` 获取初始状态，并用 `provider.onStatus` 订阅状态变化。如果状态为 `unpaired`，提示用户从 mistl 获取一次性配对码，并填入应用的配对表单。提交时调用 `provider.pair(code)`。
