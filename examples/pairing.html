@@ -16,6 +16,14 @@
       margin-top: 1rem;
     }
 
+    #try-success {
+      font-weight: 700;
+    }
+
+    .other-scenarios {
+      margin-top: 0.75rem;
+    }
+
     select, input, button {
       box-sizing: border-box;
       width: 100%;
@@ -61,22 +69,28 @@
       <option value="ja" data-message="ja"></option>
       <option value="zh" data-message="zh"></option>
     </select>
-    <p data-message="walkthrough"></p>
+    <section aria-labelledby="walkthrough-heading">
+      <h2 id="walkthrough-heading" data-message="walkthroughHeading"></h2>
+      <p data-message="walkthrough"></p>
+      <button id="try-success" type="button" data-message="trySuccess"></button>
+      <div class="other-scenarios" role="group" aria-labelledby="other-scenarios-label">
+        <span id="other-scenarios-label" data-message="otherScenarios"></span>
+        <button id="try-stall" type="button" data-message="tryStall"></button>
+        <button id="try-expired" type="button" data-message="tryExpired"></button>
+      </div>
+    </section>
     <form id="pairing-form">
       <label for="pairing-code" data-message="codeLabel"></label>
       <input id="pairing-code" type="text" autocomplete="off" spellcheck="false"
         autocapitalize="characters" autocorrect="off" enterkeyhint="go"
         aria-describedby="code-help pairing-error">
       <button type="submit" data-message="pair"></button>
-      <button id="try-success" type="submit" data-message="trySuccess"></button>
-      <button id="try-stall" type="submit" data-message="tryStall"></button>
-      <button id="try-expired" type="submit" data-message="tryExpired"></button>
     </form>
     <p id="code-help"></p>
     <p id="pairing-error" role="alert"></p>
     <div id="expired-recovery" hidden>
       <p id="recovery-help" data-message="recoveryHelp"></p>
-      <button id="retry-pairing" type="submit" form="pairing-form"
+      <button id="retry-pairing" type="button"
         aria-describedby="recovery-help" data-message="retryPairing"></button>
     </div>
     <p id="pairing-status" role="status"></p>
@@ -94,7 +108,9 @@
         en: "English",
         ja: "Japanese",
         zh: "Chinese",
-        walkthrough: "To pair an app, get a one-time code from mistl and enter it in the app’s pairing form. Once connected, mistl can use the tools the app publishes. In this offline demo, choose “Try successful pairing” to simulate the connection without a real code.",
+        walkthroughHeading: "Offline walkthrough",
+        walkthrough: "Choose “Try successful pairing” to try tc-books. No pairing code is needed.",
+        otherScenarios: "Other scenarios",
         help: "Enter an incorrect code, the expired code <code>DEMO-2346</code>, or <code>DEMO-STALL</code> to stay connecting and see the recovery hint (30 seconds by default).",
         codeLabel: "Pairing code",
         pair: "Pair",
@@ -114,7 +130,9 @@
         en: "英語",
         ja: "日本語",
         zh: "中国語",
-        walkthrough: "アプリをペアリングするには、mistl でワンタイムのコードを取得し、アプリのペアリングフォームに入力します。接続が完了すると、mistl からアプリが公開しているツールを使えるようになります。このオフラインの例では、「成功するペアリングを試す」を選ぶと、本物のコードを使わずに接続をシミュレートできます。",
+        walkthroughHeading: "オフラインで試す",
+        walkthrough: "「成功するペアリングを試す」を選ぶと、tc-books を試せます。ペアリングコードは不要です。",
+        otherScenarios: "その他のシナリオ",
         help: "誤ったコードや期限切れのコード <code>DEMO-2346</code> を試してください。<code>DEMO-STALL</code> を入力すると接続中のままになり、既定では30秒後に復旧の案内が表示されます。",
         codeLabel: "ペアリングコード",
         pair: "ペアリング",
@@ -134,7 +152,9 @@
         en: "英语",
         ja: "日语",
         zh: "中文",
-        walkthrough: "要配对应用，请从 mistl 获取一次性配对码，并填入应用的配对表单。连接成功后，mistl 就能使用应用发布的工具。在此离线示例中，选择“体验成功配对”即可模拟连接，无需真实配对码。",
+        walkthroughHeading: "离线演练",
+        walkthrough: "选择“体验成功配对”即可试用 tc-books，无需输入配对码。",
+        otherScenarios: "其他场景",
         help: "试试输入错误的配对码或已过期的配对码 <code>DEMO-2346</code>。输入 <code>DEMO-STALL</code> 会停留在连接中，默认在30秒后显示恢复提示。",
         codeLabel: "配对码",
         pair: "配对",
@@ -313,25 +333,20 @@
       searchResult.textContent = translations[language].sampleResult;
     });
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    async function pair(code, delayMs = hintDelay) {
       if (provider.status.state !== "unpaired") return;
 
-      const tryStall = event.submitter === stallButton;
-      if (tryStall) field.value = "DEMO-STALL";
-      else if (event.submitter === expiredButton) field.value = "DEMO-2346";
-      else if (event.submitter === successButton || event.submitter === retryButton) field.value = "DEMO-2345";
       stopWatchingHint?.();
       stopWatchingHint = watchConnectionHint(provider, {
         lang: language,
-        delayMs: tryStall ? 3000 : hintDelay,
+        delayMs,
         onHint: showHint,
       });
       errorMessage.textContent = "";
       recovery.hidden = true;
       field.removeAttribute("aria-invalid");
       try {
-        await provider.pair(field.value);
+        await provider.pair(code);
         unpairButton.focus();
       } catch (error) {
         if (error?.code === WIRE_CODES.INVALID_PAIRING_CODE) {
@@ -342,6 +357,15 @@
         if (recovery.hidden) field.focus();
         else retryButton.focus();
       }
+    }
+
+    successButton.addEventListener("click", () => pair("DEMO-2345"));
+    stallButton.addEventListener("click", () => pair("DEMO-STALL", 3000));
+    expiredButton.addEventListener("click", () => pair("DEMO-2346"));
+    retryButton.addEventListener("click", () => pair("DEMO-2345"));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void pair(field.value);
     });
   </script>
 </body>
