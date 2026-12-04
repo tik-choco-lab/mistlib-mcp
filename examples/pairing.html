@@ -70,9 +70,15 @@
       <button type="submit" data-message="pair"></button>
       <button id="try-success" type="submit" data-message="trySuccess"></button>
       <button id="try-stall" type="submit" data-message="tryStall"></button>
+      <button id="try-expired" type="submit" data-message="tryExpired"></button>
     </form>
     <p id="code-help"></p>
     <p id="pairing-error" role="alert"></p>
+    <div id="expired-recovery" hidden>
+      <p id="recovery-help" data-message="recoveryHelp"></p>
+      <button id="retry-pairing" type="submit" form="pairing-form"
+        aria-describedby="recovery-help" data-message="retryPairing"></button>
+    </div>
     <p id="pairing-status" role="status"></p>
     <p id="connection-hint" role="status"></p>
     <button id="complete-connection" type="button" hidden data-message="simulate"></button>
@@ -94,6 +100,9 @@
         pair: "Pair",
         trySuccess: "Try successful pairing",
         tryStall: "Try a stalled connection (hint after 3 seconds)",
+        tryExpired: "Try an expired code",
+        recoveryHelp: "Get a fresh one-time code from mistl and enter it in the app’s pairing form. You can simulate that retry here.",
+        retryPairing: "Retry with a fresh demo code",
         simulate: "Simulate connection",
         unpair: "Unpair",
         sampleSearch: "Find The Little Prince in tc-books",
@@ -111,6 +120,9 @@
         pair: "ペアリング",
         trySuccess: "成功するペアリングを試す",
         tryStall: "接続が進まない場合を試す（3秒後に復旧の案内）",
+        tryExpired: "期限切れのコードを試す",
+        recoveryHelp: "mistl で新しいワンタイムコードを取得し、アプリのペアリングフォームに入力してください。ここでは再試行をシミュレートできます。",
+        retryPairing: "新しいデモコードで再試行",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
         sampleSearch: "tc-books で『星の王子さま』を探す",
@@ -128,6 +140,9 @@
         pair: "配对",
         trySuccess: "体验成功配对",
         tryStall: "体验连接停滞（3秒后显示恢复提示）",
+        tryExpired: "试用过期配对码",
+        recoveryHelp: "请从 mistl 获取新的单次使用配对码，并填入应用的配对表单。你可以在这里模拟重试。",
+        retryPairing: "使用新的演示配对码重试",
         simulate: "模拟连接",
         unpair: "取消配对",
         sampleSearch: "在 tc-books 中搜索《小王子》",
@@ -240,6 +255,9 @@
     const button = form.querySelector("button");
     const successButton = document.querySelector("#try-success");
     const stallButton = document.querySelector("#try-stall");
+    const expiredButton = document.querySelector("#try-expired");
+    const recovery = document.querySelector("#expired-recovery");
+    const retryButton = document.querySelector("#retry-pairing");
     const errorMessage = document.querySelector("#pairing-error");
     const statusLabel = document.querySelector("#pairing-status");
     const hintMessage = document.querySelector("#connection-hint");
@@ -269,6 +287,7 @@
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
       successButton.setAttribute("aria-disabled", String(state !== "unpaired"));
       stallButton.setAttribute("aria-disabled", String(state !== "unpaired"));
+      expiredButton.setAttribute("aria-disabled", String(state !== "unpaired"));
       if (state === "unpaired" && document.activeElement === unpairButton) {
         field.focus();
       }
@@ -300,7 +319,8 @@
 
       const tryStall = event.submitter === stallButton;
       if (tryStall) field.value = "DEMO-STALL";
-      else if (event.submitter === successButton) field.value = "DEMO-2345";
+      else if (event.submitter === expiredButton) field.value = "DEMO-2346";
+      else if (event.submitter === successButton || event.submitter === retryButton) field.value = "DEMO-2345";
       stopWatchingHint?.();
       stopWatchingHint = watchConnectionHint(provider, {
         lang: language,
@@ -308,6 +328,7 @@
         onHint: showHint,
       });
       errorMessage.textContent = "";
+      recovery.hidden = true;
       field.removeAttribute("aria-invalid");
       try {
         await provider.pair(field.value);
@@ -317,7 +338,9 @@
           field.setAttribute("aria-invalid", "true");
         }
         errorMessage.textContent = pairingErrorMessage(error, language);
-        field.focus();
+        recovery.hidden = error?.code !== WIRE_CODES.EXPIRED;
+        if (recovery.hidden) field.focus();
+        else retryButton.focus();
       }
     });
   </script>
