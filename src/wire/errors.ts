@@ -25,7 +25,8 @@ const pairingMessages = {
 
 /** Return pairing recovery guidance in English, Japanese, or Chinese. */
 export function pairingErrorMessage(error: unknown, lang: string): string {
-  const messages = lang === "ja" || lang === "zh" ? pairingMessages[lang] : pairingMessages.en;
+  const [language] = lang.toLowerCase().split("-", 1);
+  const messages = language === "ja" || language === "zh" ? pairingMessages[language] : pairingMessages.en;
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   return code === WIRE_CODES.INVALID_PAIRING_CODE ? messages.invalid : messages.failed;
 }

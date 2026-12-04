@@ -23,6 +23,7 @@ const statusMessages = {
 
 /** Return a localized connection status label, defaulting to English. */
 export function statusMessage(status: ProviderStatus, lang: string): string {
-  const messages = lang === "ja" || lang === "zh" ? statusMessages[lang] : statusMessages.en;
+  const [language] = lang.toLowerCase().split("-", 1);
+  const messages = language === "ja" || language === "zh" ? statusMessages[language] : statusMessages.en;
   return messages[status.state];
 }

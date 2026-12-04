@@ -11,4 +11,8 @@ test.each<{ state: ProviderStatus["state"]; en: string; ja: string; zh: string }
   expect(statusMessage({ state }, "ja")).toBe(ja);
   expect(statusMessage({ state }, "zh")).toBe(zh);
   expect(statusMessage({ state }, "fr")).toBe(en);
+  expect(statusMessage({ state }, "ja-JP")).toBe(ja);
+  expect(statusMessage({ state }, "zh-CN")).toBe(zh);
+  expect(statusMessage({ state }, "zh-Hans")).toBe(zh);
+  expect(statusMessage({ state }, "fr-FR")).toBe(en);
 });
