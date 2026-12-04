@@ -50,6 +50,43 @@ async function pairFromUI(code: string) {
 }
 ```
 
+#### Confirm a note rename
+
+Set the provider’s `confirm` callback to show the summary before a write runs. In this example, renaming the sample note shows its ID (`shopping`) and the proposed title so the user can review both before approving.
+
+```ts
+import { createProvider } from "@tik-choco/mistlib-mcp";
+import { confirmSummary } from "@tik-choco/mistlib-mcp/mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "en";
+const note = { id: "shopping", title: "Shopping list" };
+
+const provider = createProvider({
+  namespace: "tc-note",
+  title: "Notes",
+  transport: fromMistseed(node),
+  confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
+});
+
+provider.registerTool("note.rename", {
+  title: "Rename a note",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string" }, title: { type: "string" } },
+    required: ["id", "title"],
+    additionalProperties: false,
+  },
+  annotations: { destructiveHint: false },
+}, ({ id, title }, { signal }) => {
+  signal.throwIfAborted();
+  if (id !== note.id || typeof title !== "string") throw new Error("Invalid note or title");
+  note.title = title;
+  return note;
+});
+```
+
 ### First pairing and recovery
 
 1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
