@@ -49,6 +49,43 @@ async function pairFromUI(code: string) {
 }
 ```
 
+#### 确认笔记重命名
+
+设置提供程序的 `confirm` 回调，在执行写入前显示操作摘要。此示例会显示示例笔记的 ID（`shopping`）和拟改用的标题，供用户在批准前核对。
+
+```ts
+import { createProvider } from "@tik-choco/mistlib-mcp";
+import { confirmSummary } from "@tik-choco/mistlib-mcp/mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "zh";
+const note = { id: "shopping", title: "Shopping list" };
+
+const provider = createProvider({
+  namespace: "tc-note",
+  title: "Notes",
+  transport: fromMistseed(node),
+  confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
+});
+
+provider.registerTool("note.rename", {
+  title: "重命名笔记",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string" }, title: { type: "string" } },
+    required: ["id", "title"],
+    additionalProperties: false,
+  },
+  annotations: { destructiveHint: false },
+}, ({ id, title }, { signal }) => {
+  signal.throwIfAborted();
+  if (id !== note.id || typeof title !== "string") throw new Error("Invalid note or title");
+  note.title = title;
+  return note;
+});
+```
+
 ### 首次配对与恢复
 
 1. 用户启用 MCP 工具发布时，创建提供程序。通过 `provider.status` 获取初始状态，并用 `provider.onStatus` 订阅状态变化。如果状态为 `unpaired`，提示用户从 mistl 获取一次性配对码，并填入应用的配对表单。提交时调用 `provider.pair(code)`。

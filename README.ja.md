@@ -49,6 +49,43 @@ async function pairFromUI(code: string) {
 }
 ```
 
+#### ノートの名前変更を確認する
+
+プロバイダーの `confirm` コールバックを設定すると、書き込みの前に操作の概要を表示できます。この例では、サンプルノートの ID（`shopping`）と変更後のタイトルが表示され、ユーザーは両方を確認してから承認できます。
+
+```ts
+import { createProvider } from "@tik-choco/mistlib-mcp";
+import { confirmSummary } from "@tik-choco/mistlib-mcp/mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "ja";
+const note = { id: "shopping", title: "Shopping list" };
+
+const provider = createProvider({
+  namespace: "tc-note",
+  title: "Notes",
+  transport: fromMistseed(node),
+  confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
+});
+
+provider.registerTool("note.rename", {
+  title: "ノートの名前を変更",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string" }, title: { type: "string" } },
+    required: ["id", "title"],
+    additionalProperties: false,
+  },
+  annotations: { destructiveHint: false },
+}, ({ id, title }, { signal }) => {
+  signal.throwIfAborted();
+  if (id !== note.id || typeof title !== "string") throw new Error("Invalid note or title");
+  note.title = title;
+  return note;
+});
+```
+
 ### 初回ペアリングと復旧
 
 1. ユーザーが MCP ツールの公開を有効にしたら、プロバイダーを作成します。初期表示には `provider.status` を使い、`provider.onStatus` で状態の変化を購読します。`unpaired` の場合は、mistl でワンタイムのペアリングコードを取得し、アプリのペアリングフォームに入力するよう案内します。送信時に `provider.pair(code)` を呼び出します。
