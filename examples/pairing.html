@@ -103,6 +103,7 @@
       <input id="book-query" type="search" required aria-describedby="book-help">
       <button type="submit" data-message="sampleSearch"></button>
       <p id="sample-result" role="status"></p>
+      <button id="search-example" type="button" hidden data-message="searchExample"></button>
     </form>
   </main>
   <script>
@@ -131,7 +132,8 @@
         sampleSearch: "Search tc-books",
         books: ["The Little Prince", "Night Flight"],
         sampleResult: "Simulated tc-books result: {title} by Antoine de Saint-Exupéry.",
-        noBooks: "No books match.",
+        noBooks: "No books match in the offline sample catalog. Try the example search to see a result.",
+        searchExample: "Search for The Little Prince",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -157,7 +159,8 @@
         sampleSearch: "tc-books で検索",
         books: ["星の王子さま", "夜間飛行"],
         sampleResult: "tc-books の検索結果（シミュレーション）：『{title}』（アントワーヌ・ド・サン＝テグジュペリ著）",
-        noBooks: "該当する本はありません。",
+        noBooks: "オフラインのサンプル蔵書に該当する本がありません。検索結果を見るには、例のタイトルで検索してください。",
+        searchExample: "『星の王子さま』を検索",
       },
       zh: {
         title: "离线配对示例",
@@ -183,7 +186,8 @@
         sampleSearch: "搜索 tc-books",
         books: ["小王子", "夜航"],
         sampleResult: "tc-books 模拟搜索结果：《{title}》，作者安托万·德·圣埃克苏佩里。",
-        noBooks: "没有找到匹配的图书。",
+        noBooks: "离线示例书库中没有匹配的图书。试搜示例书名即可查看结果。",
+        searchExample: "搜索《小王子》",
       },
     };
 
@@ -303,6 +307,7 @@
     const searchForm = document.querySelector("#sample-search");
     const bookQuery = document.querySelector("#book-query");
     const searchResult = document.querySelector("#sample-result");
+    const exampleSearchButton = document.querySelector("#search-example");
     const url = new URL(location.href);
     const language = document.documentElement.lang;
     const requestedHintDelay = Number(url.searchParams.get("hintDelayMs"));
@@ -334,6 +339,7 @@
       if (searchForm.hidden) {
         searchForm.reset();
         searchResult.textContent = "";
+        exampleSearchButton.hidden = true;
       }
     }
 
@@ -350,6 +356,11 @@
 
     completeButton.addEventListener("click", () => provider.completeConnection());
     unpairButton.addEventListener("click", () => provider.unpair());
+    exampleSearchButton.addEventListener("click", () => {
+      bookQuery.value = translations[language].books[0];
+      bookQuery.focus();
+      searchForm.requestSubmit();
+    });
     searchForm.addEventListener("submit", (event) => {
       event.preventDefault();
       const messages = translations[language];
@@ -358,6 +369,7 @@
       searchResult.textContent = matches.length
         ? matches.map((title) => messages.sampleResult.replace("{title}", title)).join(" ")
         : messages.noBooks;
+      exampleSearchButton.hidden = matches.length > 0;
     });
 
     async function pair(code, delayMs = hintDelay) {
