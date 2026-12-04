@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title></title>
+  <title>Offline pairing example</title>
   <style>
     main {
       max-width: 36rem;
@@ -118,6 +118,22 @@
       },
     };
 
+    function pickLanguage(requested, browser) {
+      const browserLanguage = String(browser ?? "").toLowerCase().split("-")[0];
+      return [requested, browserLanguage, "en"]
+        .find((candidate) => Object.hasOwn(translations, candidate));
+    }
+
+    function localizePage(doc, language) {
+      const messages = translations[language];
+      doc.documentElement.lang = language;
+      doc.title = messages.title;
+      doc.querySelector("#code-help").innerHTML = messages.help;
+      for (const element of doc.querySelectorAll("[data-message]")) {
+        element.textContent = messages[element.dataset.message];
+      }
+    }
+
     function createFakeProvider() {
       let status = { state: "unpaired" };
       let connectionTimer;
@@ -160,6 +176,12 @@
       };
     }
   </script>
+  <script>
+    localizePage(document, pickLanguage(
+      new URLSearchParams(location.search).get("lang"),
+      navigator.language,
+    ));
+  </script>
   <script type="module">
     import { watchConnectionHint } from "../dist/provider/connection-hint.js";
     import { pairingErrorMessage, WIRE_CODES } from "../dist/wire/errors.js";
@@ -176,19 +198,8 @@
     const completeButton = document.querySelector("#complete-connection");
     const unpairButton = document.querySelector("#unpair");
     const url = new URL(location.href);
-    const requestedLanguage = url.searchParams.get("lang");
-    const browserLanguage = navigator.language.toLowerCase().split("-")[0];
-    const language = [requestedLanguage, browserLanguage, "en"]
-      .find((candidate) => Object.hasOwn(translations, candidate));
-    const messages = translations[language];
+    const language = document.documentElement.lang;
     const hintDelay = Number(url.searchParams.get("hintDelayMs"));
-
-    document.documentElement.lang = language;
-    document.title = messages.title;
-    document.querySelector("#code-help").innerHTML = messages.help;
-    for (const element of document.querySelectorAll("[data-message]")) {
-      element.textContent = messages[element.dataset.message];
-    }
 
     const languageSelect = document.querySelector("#language");
     languageSelect.value = language;

@@ -37,6 +37,29 @@ test.each([
   expect(showHint).toHaveBeenLastCalledWith("");
 });
 
+test.each([
+  ["ja", "en-US", "ja", "オフラインで試せるペアリング例"],
+  ["zh", "en-US", "zh", "离线配对示例"],
+  [null, "en-US", "en", "Offline pairing example"],
+  ["fr", "fr-FR", "en", "Offline pairing example"],
+])("sets html lang and title for ?lang=%s", (requested, browser, lang, title) => {
+  expect(html).toMatch(/<html lang="en">/);
+  expect(html).toContain("<title>Offline pairing example</title>");
+
+  const doc = {
+    documentElement: { lang: "en" },
+    title: "",
+    querySelector: () => ({}),
+    querySelectorAll: () => [],
+  };
+  const { pickLanguage, localizePage } = runInNewContext(
+    script + "\n({ pickLanguage, localizePage })",
+  );
+  localizePage(doc, pickLanguage(requested, browser));
+  expect(doc.documentElement.lang).toBe(lang);
+  expect(doc.title).toBe(title);
+});
+
 test.each(["en", "ja", "zh"])("contains no copies of SDK messages for %s", (lang) => {
   vi.useFakeTimers();
   for (const code of [WIRE_CODES.INVALID_PAIRING_CODE, WIRE_CODES.EXPIRED]) {
