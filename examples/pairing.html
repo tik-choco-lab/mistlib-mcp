@@ -97,8 +97,13 @@
     <p id="connection-hint" role="status"></p>
     <button id="complete-connection" type="button" hidden data-message="simulate"></button>
     <button id="unpair" type="button" hidden data-message="unpair"></button>
-    <button id="sample-search" type="button" hidden data-message="sampleSearch"></button>
-    <p id="sample-result" role="status"></p>
+    <form id="sample-search" hidden>
+      <label for="book-query" data-message="bookQuery"></label>
+      <p id="book-help" data-message="bookHelp"></p>
+      <input id="book-query" type="search" required aria-describedby="book-help">
+      <button type="submit" data-message="sampleSearch"></button>
+      <p id="sample-result" role="status"></p>
+    </form>
   </main>
   <script>
     const translations = {
@@ -121,8 +126,12 @@
         retryPairing: "Retry with a fresh demo code",
         simulate: "Simulate connection",
         unpair: "Unpair",
-        sampleSearch: "Find The Little Prince in tc-books",
-        sampleResult: "Simulated tc-books result: The Little Prince by Antoine de Saint-Exupéry.",
+        bookQuery: "Book title",
+        bookHelp: "Try The Little Prince or Night Flight in the sample catalog.",
+        sampleSearch: "Search tc-books",
+        books: ["The Little Prince", "Night Flight"],
+        sampleResult: "Simulated tc-books result: {title} by Antoine de Saint-Exupéry.",
+        noBooks: "No books match.",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -143,8 +152,12 @@
         retryPairing: "新しいデモコードで再試行",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
-        sampleSearch: "tc-books で『星の王子さま』を探す",
-        sampleResult: "tc-books の検索結果（シミュレーション）：『星の王子さま』（アントワーヌ・ド・サン＝テグジュペリ著）",
+        bookQuery: "本のタイトル",
+        bookHelp: "サンプルの蔵書から『星の王子さま』や『夜間飛行』を探せます。",
+        sampleSearch: "tc-books で検索",
+        books: ["星の王子さま", "夜間飛行"],
+        sampleResult: "tc-books の検索結果（シミュレーション）：『{title}』（アントワーヌ・ド・サン＝テグジュペリ著）",
+        noBooks: "該当する本はありません。",
       },
       zh: {
         title: "离线配对示例",
@@ -165,8 +178,12 @@
         retryPairing: "使用新的演示配对码重试",
         simulate: "模拟连接",
         unpair: "取消配对",
-        sampleSearch: "在 tc-books 中搜索《小王子》",
-        sampleResult: "tc-books 模拟搜索结果：《小王子》，作者安托万·德·圣埃克苏佩里。",
+        bookQuery: "书名",
+        bookHelp: "试试在示例书库中搜索《小王子》或《夜航》。",
+        sampleSearch: "搜索 tc-books",
+        books: ["小王子", "夜航"],
+        sampleResult: "tc-books 模拟搜索结果：《{title}》，作者安托万·德·圣埃克苏佩里。",
+        noBooks: "没有找到匹配的图书。",
       },
     };
 
@@ -283,7 +300,8 @@
     const hintMessage = document.querySelector("#connection-hint");
     const completeButton = document.querySelector("#complete-connection");
     const unpairButton = document.querySelector("#unpair");
-    const searchButton = document.querySelector("#sample-search");
+    const searchForm = document.querySelector("#sample-search");
+    const bookQuery = document.querySelector("#book-query");
     const searchResult = document.querySelector("#sample-result");
     const url = new URL(location.href);
     const language = document.documentElement.lang;
@@ -312,8 +330,11 @@
         field.focus();
       }
       unpairButton.hidden = state === "unpaired";
-      searchButton.hidden = state !== "connected";
-      if (searchButton.hidden) searchResult.textContent = "";
+      searchForm.hidden = state !== "connected";
+      if (searchForm.hidden) {
+        searchForm.reset();
+        searchResult.textContent = "";
+      }
     }
 
     provider.onStatus(showStatus);
@@ -329,8 +350,14 @@
 
     completeButton.addEventListener("click", () => provider.completeConnection());
     unpairButton.addEventListener("click", () => provider.unpair());
-    searchButton.addEventListener("click", () => {
-      searchResult.textContent = translations[language].sampleResult;
+    searchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const messages = translations[language];
+      const query = bookQuery.value.trim().toLowerCase();
+      const matches = query ? messages.books.filter((title) => title.toLowerCase().includes(query)) : [];
+      searchResult.textContent = matches.length
+        ? matches.map((title) => messages.sampleResult.replace("{title}", title)).join(" ")
+        : messages.noBooks;
     });
 
     async function pair(code, delayMs = hintDelay) {
