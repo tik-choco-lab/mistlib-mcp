@@ -77,6 +77,8 @@
     <p id="connection-hint" role="status"></p>
     <button id="complete-connection" type="button" hidden data-message="simulate"></button>
     <button id="unpair" type="button" hidden data-message="unpair"></button>
+    <button id="sample-search" type="button" hidden data-message="sampleSearch"></button>
+    <p id="sample-result" role="status"></p>
   </main>
   <script>
     const translations = {
@@ -94,6 +96,8 @@
         tryStall: "Try a stalled connection (hint after 3 seconds)",
         simulate: "Simulate connection",
         unpair: "Unpair",
+        sampleSearch: "Find The Little Prince in tc-books",
+        sampleResult: "Simulated tc-books result: The Little Prince by Antoine de Saint-Exupéry.",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -109,6 +113,8 @@
         tryStall: "接続が進まない場合を試す（3秒後に復旧の案内）",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
+        sampleSearch: "tc-books で『星の王子さま』を探す",
+        sampleResult: "tc-books の検索結果（シミュレーション）：『星の王子さま』（アントワーヌ・ド・サン＝テグジュペリ著）",
       },
       zh: {
         title: "离线配对示例",
@@ -124,6 +130,8 @@
         tryStall: "体验连接停滞（3秒后显示恢复提示）",
         simulate: "模拟连接",
         unpair: "取消配对",
+        sampleSearch: "在 tc-books 中搜索《小王子》",
+        sampleResult: "tc-books 模拟搜索结果：《小王子》，作者安托万·德·圣埃克苏佩里。",
       },
     };
 
@@ -237,6 +245,8 @@
     const hintMessage = document.querySelector("#connection-hint");
     const completeButton = document.querySelector("#complete-connection");
     const unpairButton = document.querySelector("#unpair");
+    const searchButton = document.querySelector("#sample-search");
+    const searchResult = document.querySelector("#sample-result");
     const url = new URL(location.href);
     const language = document.documentElement.lang;
     const requestedHintDelay = Number(url.searchParams.get("hintDelayMs"));
@@ -263,6 +273,8 @@
         field.focus();
       }
       unpairButton.hidden = state === "unpaired";
+      searchButton.hidden = state !== "connected";
+      if (searchButton.hidden) searchResult.textContent = "";
     }
 
     provider.onStatus(showStatus);
@@ -278,6 +290,9 @@
 
     completeButton.addEventListener("click", () => provider.completeConnection());
     unpairButton.addEventListener("click", () => provider.unpair());
+    searchButton.addEventListener("click", () => {
+      searchResult.textContent = translations[language].sampleResult;
+    });
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
