@@ -12,6 +12,38 @@ If tc-books adds a mistl integration, you could ask mistl, “Find *The Little P
 
 Use the application's existing, configured mistseed shared node.
 
+### Quick start
+
+This creates a provider, shows its connection status, publishes one read-only tool, and pairs from your form with error handling. Call `pairFromUI(code)` when the user submits a pairing code.
+
+```ts
+import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "en";
+const statusLabel = document.querySelector("#mcp-status")!;
+const pairingError = document.querySelector("#mcp-pairing-error")!;
+
+const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+statusLabel.textContent = statusMessage(provider.status, lang);
+provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+provider.registerTool("note.list", {
+  inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true },
+}, () => [{ title: "Shopping list" }]);
+
+async function pairFromUI(code: string) {
+  pairingError.textContent = "";
+  try {
+    await provider.pair(code);
+  } catch (error) {
+    pairingError.textContent = pairingErrorMessage(error, lang);
+  }
+}
+```
+
 ### First pairing and recovery
 
 1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.

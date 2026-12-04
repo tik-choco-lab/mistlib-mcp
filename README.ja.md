@@ -11,6 +11,38 @@ tc-books が mistl との連携に対応したら、mistl に「tc-books で『�
 
 アプリケーションで設定済みの mistseed 共有ノードを使います。
 
+### クイックスタート
+
+プロバイダーを作成して接続状態を表示し、読み取り専用ツールを 1 つ公開して、フォームからのペアリングとエラー表示を行う最小限の例です。ユーザーがペアリングコードを送信したら `pairFromUI(code)` を呼び出します。
+
+```ts
+import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
+import * as node from "@tik-choco/mistseed/node";
+
+const lang = "en";
+const statusLabel = document.querySelector("#mcp-status")!;
+const pairingError = document.querySelector("#mcp-pairing-error")!;
+
+const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+statusLabel.textContent = statusMessage(provider.status, lang);
+provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+provider.registerTool("note.list", {
+  inputSchema: { type: "object", additionalProperties: false },
+  annotations: { readOnlyHint: true },
+}, () => [{ title: "Shopping list" }]);
+
+async function pairFromUI(code: string) {
+  pairingError.textContent = "";
+  try {
+    await provider.pair(code);
+  } catch (error) {
+    pairingError.textContent = pairingErrorMessage(error, lang);
+  }
+}
+```
+
 ### 初回ペアリングと復旧
 
 1. ユーザーが MCP ツールの公開を有効にしたら、プロバイダーを作成します。初期表示には `provider.status` を使い、`provider.onStatus` で状態の変化を購読します。`unpaired` の場合は、mistl でワンタイムのペアリングコードを取得し、アプリのペアリングフォームに入力するよう案内します。送信時に `provider.pair(code)` を呼び出します。
