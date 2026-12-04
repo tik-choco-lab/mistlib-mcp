@@ -3,7 +3,7 @@
 # @tik-choco/mistlib-mcp
 
 ブラウザーアプリケーションが自身の機能を MCP ツールとして mistl に公開するための、トランスポートに依存しない TypeScript/ESM SDK です。
-このパッケージは mistlib に依存せず、ネットワークノードも作成しません。
+このパッケージは mistlib にも mistseed にも依存せず、独自のネットワークノードも作成しません。`./mistseed` アダプターは、`fromMistseed` に渡された共有ノードの関数を呼び出すだけです（そのノードを取得するための `ensureNode()` を含みます）。
 
 tc-books が mistl との連携に対応したら、mistl に「tc-books で『星の王子さま』を探して」と頼めます。tc-books が蔵書を検索し、mistl が結果を表示します。
 
@@ -21,7 +21,7 @@ mistl でワンタイムのペアリングコードを取得し、アプリの�
 
 プロバイダーを作成して接続状態を表示し、読み取り専用ツールを 1 つ公開して、フォームからのペアリングとエラー表示を行う最小限の例です。ユーザーがペアリングコードを送信したら `pairFromUI(code)` を呼び出します。
 
-ペアリング画面に空の `<p id="mcp-connection-hint" role="status"></p>` を追加します。接続中の状態が 30 秒続くと、mistl が開いていて両方の端末がオンラインか確認するよう案内します。接続状態が変わると案内は消えます。ペアリング画面を破棄するときは `disposePairingUI()` を呼び出します。
+ペアリング画面に、空の要素 `<p id="mcp-status" role="status"></p>`、`<p id="mcp-connection-hint" role="status"></p>`、`<p id="mcp-pairing-error" role="alert"></p>` の 3 つを追加します。接続中の状態が 30 秒続くと、mistl が開いていて両方の端末がオンラインか確認するよう案内します。接続状態が変わると案内は消えます。ペアリング画面を破棄するときは `disposePairingUI()` を呼び出します。
 
 ```ts
 import { createProvider, pairingErrorMessage, statusMessage, watchConnectionHint } from "@tik-choco/mistlib-mcp";
@@ -104,10 +104,10 @@ provider.registerTool("note.rename", {
 
 1. ユーザーが MCP ツールの公開を有効にしたら、プロバイダーを作成します。初期表示には `provider.status` を使い、`provider.onStatus` で状態の変化を購読します。`unpaired` の場合は、mistl でワンタイムのペアリングコードを取得し、アプリのペアリングフォームに入力するよう案内します。送信時に `provider.pair(code)` を呼び出します。
 2. `connecting` では「接続中…」と表示します。`pair(code)` が正常に完了すると、ペアリングが保存されています。状態が `connected` になってから「mistl に接続済み」と表示します。
-3. 状態が `unpaired` のままでも、`pair(code)` の失敗を捕捉します。フォームは使える状態に保ちます。
-4. ペアリングが保存されていれば、プロバイダーの作成時に自動で再接続が始まります。同じ状態表示を使います。保存済みのペアリングが無効になった場合やゲートウェイを切り替える場合は、`provider.unpair()` の完了を待ってから、初回ペアリングの手順を繰り返します。
+3. `pair(code)` の失敗を捕捉し、フォームは使える状態に保ちます。何も保存されずに失敗した場合、状態は `unpaired`（コードの形式が拒否された場合）または `error` です。
+4. ペアリングが保存されていれば、プロバイダーの作成時に自動で再接続が始まります。同じ状態表示を使います。15 秒以内に認証できない接続試行は `error` になり、プロバイダーは間隔を延ばしながら再試行します。保存済みのペアリングが無効になった場合やゲートウェイを切り替える場合は、`provider.unpair()` の完了を待ってから、初回ペアリングの手順を繰り返します。
 
-`pairingErrorMessage(error, lang)` を使うと、下表のメッセージを英語（`en`）、日本語（`ja`）、中国語（`zh`）で表示できます。未対応の言語では英語で表示します。コードの期限切れや不一致がタイムアウトとして現れることもあります。
+`pairingErrorMessage(error, lang)` を使うと、下表のメッセージを英語（`en`）、日本語（`ja`）、中国語（`zh`）で表示できます。未対応の言語では英語で表示します。コードの期限切れや不一致がタイムアウトとして現れることもあります。`pair(code)` は 120 秒、またはゲートウェイの応答から 15 秒で打ち切り、このときの失敗にはエラーコードがありません。SDK 自身のペアリング処理は `EXPIRED` で失敗することはありません。表の該当行は、このコードを持つエラーがアプリに届いた場合のものです。
 
 | エラーコードまたは失敗の種類 | メッセージ | 対処方法 |
 | --- | --- | --- |
@@ -118,33 +118,21 @@ provider.registerTool("note.rename", {
 
 読み取り専用ツールの完全な例は[本の検索例](examples/books-tool/books-tool.ts)を参照してください。メモリ上の小さな蔵書リストに対して `search_books` を登録し、『星の王子さま』などの検索結果を `toolResult` で返します。テストでは `tools/list` と `tools/call` を通してこのツールを呼び出しています。
 
-接続状態のラベルを表示するには、SDK から `statusMessage` をインポートします。初期表示には `statusMessage(provider.status, lang)` を使い、更新時には `provider.onStatus` で受け取った状態を渡します。英語（`en`）、日本語（`ja`）、中国語（`zh`）に対応し、未対応の言語では英語で表示します。
+接続状態のラベルを表示するには、SDK から `statusMessage` をインポートします。初期表示には `statusMessage(provider.status, lang)` を使い、更新時には `provider.onStatus` で受け取った状態を渡します。英語（`en`）、日本語（`ja`）、中国語（`zh`）に対応し、未対応の言語では英語で表示します。`statusMessage` と `pairingErrorMessage` は、`ja-JP` のような地域タグ付きのコードも受け付けます。
 
 [ペアリング例](examples/pairing.html)を実行するには、`npm run build` で SDK をビルドし、チェックアウトしたディレクトリで `python3 -m http.server --bind 127.0.0.1` を実行して、`http://127.0.0.1:8000/examples/pairing.html` を開いてください。
-ページはブラウザーの言語（英語・日本語・中国語、それ以外は英語）で開き、ページ内で選んだ言語を記憶します。ローカル URL に `?lang=ja` を追加して指定することもできます。
+ページはブラウザーの言語（英語・日本語・中国語、それ以外は英語）で開き、ページ内で選んだ言語を記憶します。ローカル URL に `?lang=en`、`?lang=ja`、`?lang=zh` を追加して指定することもできます。
+**成功するペアリングを試す**を選ぶと、コードを入力しなくても、シミュレーションの接続が「接続中…」から「mistl に接続済み」に変わります。
+`DEMO-STALL` を使うと、30 秒後に復旧の案内が表示されます。待っている間、デモはシミュレーションのペアリングを維持します。**接続をシミュレート**または**ペアリングを解除**を選ぶと案内が消えます。
+同じ流れを 1 秒の待ち時間で試すには、ローカル URL に `?hintDelayMs=1000` を追加します（すでにクエリ文字列がある場合は `&hintDelayMs=1000` を末尾に付けます）。
 
-`connecting` が 30 秒続いたら案内を表示し、保存済みのペアリングを維持したまま接続を待ちます。`connecting` 以外の状態に変わったら案内を消します。この例では、接続の案内とペアリングフォームのエラーを表示するコールバックをアプリが個別に用意します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。
+`watchConnectionHint` を使うと、`connecting` が 30 秒続いたときに復旧の案内を表示できます。プロバイダーが `connecting` 以外の状態になると表示中の案内を消し、保存済みのペアリングはそのまま維持します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。`lang` オプションには `en`、`ja`、`zh` のいずれかをそのまま指定します。`ja-JP` を含むそれ以外の値では英語になります。
 
 ```js
-import { pairingErrorMessage } from "@tik-choco/mistlib-mcp";
+import { watchConnectionHint, pairingErrorMessage } from "@tik-choco/mistlib-mcp";
 
 function setupPairingUI(provider, showConnectionHint, showPairingError) {
-  let lastState;
-  let timer;
-  function update({ state }) {
-    if (state === lastState) return;
-    lastState = state;
-    clearTimeout(timer);
-    showConnectionHint("");
-    if (state === "connecting") {
-      timer = setTimeout(() => {
-        showConnectionHint("接続中です。mistl が開いていて、両方の端末がオンラインであることを確認し、そのままお待ちください。");
-      }, 30_000);
-    }
-  }
-
-  const unsubscribe = provider.onStatus(update);
-  update(provider.status);
+  const stopWatching = watchConnectionHint(provider, { lang: "ja", onHint: showConnectionHint });
 
   return {
     async pairFromUI(code) {
@@ -155,10 +143,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
         showPairingError(pairingErrorMessage(error, "ja"));
       }
     },
-    stopWatching() {
-      unsubscribe();
-      clearTimeout(timer);
-    },
+    stopWatching,
   };
 }
 ```
@@ -190,13 +175,13 @@ const forgetFromUI = () => provider.unpair();
 const stopPublishing = () => provider.dispose();
 ```
 
-既定では、オリジン単位の `localStorage` を使用し、ゲートウェイとのペアリングをすべての名前空間で共有します。
-プロバイダーの Ed25519 リーフ鍵には、IndexedDB に保存されるエクスポート不可の WebCrypto 秘密鍵を使用します。
-保存されたペアリングには Noise の静的鍵の情報が含まれるため、機密情報として扱ってください。同一オリジンのスクリプトは同じ信頼境界を共有します。
-Web Locks は、名前空間ごとにアクティブな接続を 1 つに制限します。Web Locks が使えない場合、各プロバイダーは独立して動作するため、ゲートウェイは同じ名前空間からの重複接続を拒否する必要があります。
-`status` と `onStatus` では、状態とゲートウェイの DID 鍵の SHA-256 フィンガープリントを取得できます。
-`dispose()` はペアリングを保持したままルームとロックを解放し、`unpair()` はオリジンのペアリングを削除して公開を停止します。
-書き込みは既定で拒否されます。ツールハンドラーは、アプリケーション固有の認可を適用し、キャンセルを確認し、変更を確定する前に状態を再検証する必要があります。
+既定の保存先はオリジン単位の `localStorage` です。ゲートウェイとのペアリング 1 件（キー `mist-mcp:v1:pairing`）をすべての名前空間で共有し、承認の権限情報は名前空間ごとに保存します。
+プロバイダーの既定の Ed25519 リーフ鍵は、IndexedDB（データベース `mist-mcp-provider-v1`）に保存されるエクスポート不可の WebCrypto 秘密鍵です。
+保存されたペアリングには Noise の静的秘密鍵が含まれるため、機密情報として扱ってください。同一オリジンのスクリプトは同じ信頼境界を共有します。
+Web Locks は、オリジンと名前空間の組ごとにアクティブな接続を 1 つに制限します。同じ名前空間の別のプロバイダーは `connecting` のまま待機します。Web Locks が使えない場合、各プロバイダーは独立して動作するため、ゲートウェイは同じ名前空間からの重複接続を拒否する必要があります。
+`status` と `onStatus` では、状態と、判明している場合はゲートウェイの DID 鍵の SHA-256 フィンガープリントを取得できます。
+`dispose()` はペアリングを保持したままルームとロックを解放し、破棄したプロバイダーは再利用できません。`unpair()` はオリジンのペアリングと、この名前空間に保存された権限情報を削除して公開を停止します。`dispose()` の後では何もしないため、先に呼び出してください。
+書き込みは既定で拒否されます。`confirm` オプションがなくても `createProvider` は書き込みツールや破壊的なツールを登録しますが、それらの呼び出しはすべて拒否します。ツールハンドラーは、アプリケーション固有の認可を適用し、キャンセルを確認し、変更を確定する前に状態を再検証する必要があります。
 ゲートウェイとのハンドシェイクと制御ペイロードの仕様は、[プロバイダーランタイム v1](spec/provider-runtime-v1.md) を参照してください。
 
 ## 低レベルの MCP サーバー
@@ -237,10 +222,10 @@ server.dispose();
 ```
 
 各ツールのリスクは `toolRisk(annotations)` で決まります。`readOnlyHint: true` は読み取り、それ以外で `destructiveHint: false` が指定されていれば書き込み、残りはヒントの指定がない場合も含めて破壊的な操作です。
-書き込みツールや破壊的なツールを登録するには、`risk` を受け取る `confirm` が必要です。非破壊的な書き込みには `destructiveHint: false` を明示してください。
+サーバーに `confirm`（`risk` を受け取ります）がない場合、書き込みツールや破壊的なツールに対して `McpServer.registerTool` は例外を投げます。非破壊的な書き込みには `destructiveHint: false` を明示してください。
 `tools/call` では、一覧に掲載されたツール定義のダイジェストを `_meta["mistl/definitionDigest"]` に指定します（`definitionDigest` を参照）。定義がその後変更されていれば、サーバーは実行を拒否します。
 
-操作の内容をユーザーに示すには、確認リクエストを `confirmSummary(request, lang)` に渡します。ツール名、リスク、操作対象の引数（`id` や `noteId` など）、送信されるその他の引数と、そのまま表示できる `text` を返します（例: `window.confirm(confirmSummary(request, lang).text)`）。長い値は省略されます。英語（`en`）、日本語（`ja`）、中国語（`zh`）に対応し、未対応の言語では英語で表示します。
+操作の内容をユーザーに示すには、確認リクエストを `confirmSummary(request, lang)` に渡します。ツール名、リスク、操作対象の引数（`id` や `noteId` など）、送信されるその他の引数と、そのまま表示できる `text` を返します（例: `window.confirm(confirmSummary(request, lang).text)`）。長い値は省略されます。英語（`en`）、日本語（`ja`）、中国語（`zh`）に対応し、`ja-JP` のような地域タグ付きのコードを含む未対応の言語では英語で表示します。
 
 MCP サーバーの各インスタンスは、認証済みのピアセッション 1 つに対応します。
 トランスポートは、平文のネットワークパケットではなく、完全な JSON-RPC メッセージの UTF-8 バイト列を受け渡します。
@@ -251,20 +236,20 @@ MCP サーバーの各インスタンスは、認証済みのピアセッショ�
 
 * `encodeWire` / `decodeWire` は、バージョン付きの JSON エンベロープを検証します。
 * `canonicalJson` / `canonicalBytes` は、決定的な JSON 表現を生成します。
-* `splitFrames` / `FrameReassembler` は、渡された認証付きの `FrameCipher` を使います。暗号化前のデータは最大 12,431 バイトです（12 KiB の JSON チャンクと認証付きヘッダー）。接続中のピアセッション間で `ReassemblyBudget` を共有し、定期的に `expire()` を呼び出してください。このメソッドは破棄したレコードの数を返します。セッション終了時は `close()` を呼び出してください。不完全なレコードが期限切れになり、同期が維持されているか不明な場合は、順序付き暗号セッションを再確立してください。
+* `splitFrames` / `FrameReassembler` は、渡された認証付きの `FrameCipher` を使います。暗号は、少なくとも 12,431 バイトの平文を受け付ける必要があります（12 KiB の JSON チャンクと最大 143 バイトのヘッダー）。組み込みの Noise セッション暗号は 12,800 バイトまで受け付けます（[セキュアチャネル v1](spec/secure-channel-v1.md)）。接続中のピアセッション間で `ReassemblyBudget` を共有し、定期的に `expire()` を呼び出し、セッション終了時は `close()` を呼び出してください。`expire()` は、不完全なメッセージが 10 秒の有効期間を超えていれば再構成器を閉じて 1 を返し、それ以外は 0 を返します。この場合や `accept()` が例外を投げた場合は、新しいセッションを開始してください。
 * `verifyTicket` / `verifyGrant` は、渡された Ed25519 検証器を使い、所有者、インスタンス、有効性、エポック、失効状態、署名を検証します。
-* `publicToolName` / `isPublicToolName` は、名前空間のルーティングに使う名前を検証します。
+* `publicToolName` は `namespace__name` 形式のルーティング名を組み立て、構成要素が不正な場合は例外を投げます。`isPublicToolName` はその名前を検査します。
 
 仕様は [ワイヤー v1](spec/wire-v1.md)、相互運用性のテストベクターは [フィクスチャ](vectors/wire-v1.json) を参照してください。
 
 低レベルの `McpServer` 自体は認証を行いません。`createProvider` が認証済みチャネルを確立し、ライフサイクルとリーダーシップを管理します。
 ゲートウェイはカタログの承認と付与された権限を適用し、アプリケーションは独自のアクセス制御を適用する必要があります。ユーザーへの確認を行う場合も、これらの制御は必要です。
-JSON Schema の検証には Ajv 2020-12 を使用し、利用できるスキーマの機能は制限されています（参照、ID、アンカー、パターン、フォーマットは使用できません）。
-Ajv の実行時コンパイルには、コード生成を許可する CSP が必要です。より厳格な CSP を使うアプリケーションでは、互換性のある事前コンパイル済みのバリデーターが必要です。
+JSON Schema の検証には Ajv 2020-12 を strict モードで使用します。入力スキーマは、ルートが `type: "object"` で、16 KiB 以下である必要があり、`$ref`、`$dynamicRef`、`$id`、`$anchor`、`pattern`、`patternProperties`、`format` は使用できません。
+Ajv の実行時コンパイルには、コード生成を許可する CSP が必要です。事前コンパイル済みのバリデーターを渡すオプションはないため、CSP がコード生成を禁止する環境ではツールを登録できません。
 
 ## 変更履歴
 
-* 0.2.0：再接続に `Noise_IK` を使い、プロバイダーチケットにプロバイダーの Noise 鍵（`nk`）を含めるようになりました。ゲートウェイの再起動後も再ペアリングは不要です。名前空間の承認を示す権限情報はプロバイダーが保存し、再接続時に提示します。0.1.0 とはワイヤープロトコルの互換性がないため、アップグレード後は再ペアリングしてください。
+* 0.2.0：再接続に `Noise_IK` を使い、プロバイダーチケットにプロバイダーの Noise 鍵（`nk`）を含めるようになりました。ゲートウェイの再起動後も再ペアリングは不要です。名前空間の承認を示す権限情報はプロバイダーが保存し、再接続時に提示します。0.1.0 とはワイヤープロトコルの互換性がないため、アップグレード後は再ペアリングしてください。保存済みペアリングのチケットに `nk` がない場合、プロバイダーは `error` になります。ペアリングする前に `unpair()` を呼び出してください。
 
 ## 開発
 

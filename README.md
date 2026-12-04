@@ -4,7 +4,7 @@
 
 Transport-independent TypeScript/ESM SDK for browser applications
 that expose their own functions as MCP tools to mistl.
-The package does not depend on mistlib or create a network node.
+The package does not depend on mistlib or mistseed and creates no network node of its own. The `./mistseed` adapter only calls the shared-node functions you pass to `fromMistseed`, including `ensureNode()` to obtain that node.
 
 If tc-books adds a mistl integration, you could ask mistl, “Find *The Little Prince* in tc-books.” tc-books would search its book collection, and mistl would show you the result.
 
@@ -22,7 +22,7 @@ To try the flow offline, open the [pairing demo](examples/pairing.html) as descr
 
 This creates a provider, shows its connection status, publishes one read-only tool, and pairs from your form with error handling. Call `pairFromUI(code)` when the user submits a pairing code.
 
-Add an empty `<p id="mcp-connection-hint" role="status"></p>` to the pairing UI. After 30 seconds of continuous connecting, it asks users to check that mistl is open and both devices are online. The hint clears when the connection status changes. Call `disposePairingUI()` when removing the pairing UI.
+Add three empty elements to the pairing UI: `<p id="mcp-status" role="status"></p>`, `<p id="mcp-connection-hint" role="status"></p>` and `<p id="mcp-pairing-error" role="alert"></p>`. After 30 seconds of continuous connecting, it asks users to check that mistl is open and both devices are online. The hint clears when the connection status changes. Call `disposePairingUI()` when removing the pairing UI.
 
 ```ts
 import { createProvider, pairingErrorMessage, statusMessage, watchConnectionHint } from "@tik-choco/mistlib-mcp";
@@ -105,10 +105,10 @@ provider.registerTool("note.rename", {
 
 1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
 2. Show “Connecting…” during `connecting`. A resolved `pair(code)` means the pairing was saved. Wait for `connected` before showing “Connected to mistl”.
-3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available.
-4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
+3. Catch a rejected `pair(code)` and keep the form available. After a failure with nothing saved, the state is `unpaired` (the code format was rejected) or `error`.
+4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. An attempt that does not authenticate within 15 seconds moves to `error`, and the provider retries with backoff. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
-Use `pairingErrorMessage(error, lang)` to display the message below in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English. An expired or mismatched code can also surface as a timeout.
+Use `pairingErrorMessage(error, lang)` to display the message below in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English. An expired or mismatched code can also surface as a timeout: `pair(code)` gives up after 120 seconds, or 15 seconds after a gateway answers, and that rejection has no error code. The SDK's own pairing flow does not reject with `EXPIRED`; that row applies when an error carrying that code reaches your app.
 
 | Error code or failure | Message | Recovery step |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Use `pairingErrorMessage(error, lang)` to display the message below in English (
 
 For a complete read-only tool, see the [book search example](examples/books-tool/books-tool.ts). It registers `search_books` over a small in-memory book list and returns matches such as *The Little Prince* with `toolResult`. Its test calls the tool through `tools/list` and `tools/call`.
 
-Import `statusMessage` from the SDK to display connection status labels. Use `statusMessage(provider.status, lang)` for the initial label and pass each status from `provider.onStatus` to update it. Labels are available in English (`en`), Japanese (`ja`), and Chinese (`zh`). Unsupported languages use English.
+Import `statusMessage` from the SDK to display connection status labels. Use `statusMessage(provider.status, lang)` for the initial label and pass each status from `provider.onStatus` to update it. Labels are available in English (`en`), Japanese (`ja`), and Chinese (`zh`). Unsupported languages use English. `statusMessage` and `pairingErrorMessage` also accept region-tagged codes such as `ja-JP`.
 
 To run the [pairing example](examples/pairing.html), build the SDK with `npm run build` and serve the checkout over local HTTP. For example, run `python3 -m http.server --bind 127.0.0.1` from the checkout and open `http://127.0.0.1:8000/examples/pairing.html`. The demo simulates pairing locally.
 The page opens in your browser's language (English, Japanese, or Chinese, falling back to English) and remembers the language you pick. You can also add `?lang=en`, `?lang=ja`, or `?lang=zh` to the local URL.
@@ -131,7 +131,7 @@ or **Unpair** to clear the hint. Add `?hintDelayMs=1000` to the local URL
 (or append `&hintDelayMs=1000` if it already has a query string) to try the
 same flow with a one-second delay.
 
-Use `watchConnectionHint` to show a recovery hint after 30 seconds of continuous `connecting`. The watcher clears a displayed hint when the provider leaves `connecting` and keeps the saved pairing intact. An empty string clears the corresponding UI message. Call `stopWatching()` when the UI is removed.
+Use `watchConnectionHint` to show a recovery hint after 30 seconds of continuous `connecting`. The watcher clears a displayed hint when the provider leaves `connecting` and keeps the saved pairing intact. An empty string clears the corresponding UI message. Call `stopWatching()` when the UI is removed. Its `lang` option takes exactly `en`, `ja` or `zh`; anything else, including `ja-JP`, uses English.
 
 ```js
 import { watchConnectionHint, pairingErrorMessage } from "@tik-choco/mistlib-mcp";
@@ -180,17 +180,24 @@ const forgetFromUI = () => provider.unpair();
 const stopPublishing = () => provider.dispose();
 ```
 
-The default storage is origin-scoped `localStorage` (one gateway pairing
-shared across namespaces); the default Ed25519 provider leaf is a
-non-extractable private WebCrypto key stored in IndexedDB. The stored
-pairing includes the Noise static key material and must be treated as
-private. Same-origin scripts share this trust boundary. Web Locks hold
-one active connection per namespace; without Web Locks the provider runs
-independently, and the gateway must reject duplicate live namespaces.
-`status` and `onStatus` expose state and the SHA-256 gateway DID-key
-fingerprint. `dispose()` releases the room and lock without forgetting
-the pairing; `unpair()` forgets it for the origin and stops publication.
-Writes are denied by default. Tool handlers must still enforce domain
+The default storage is origin-scoped `localStorage`: one gateway pairing
+shared across namespaces (key `mist-mcp:v1:pairing`), plus a saved approval
+grant per namespace. The default Ed25519 provider leaf is a
+non-extractable private WebCrypto key stored in IndexedDB (database
+`mist-mcp-provider-v1`). The stored pairing includes the Noise static
+private key and must be treated as private. Same-origin scripts share this
+trust boundary. Web Locks hold one active connection per origin and
+namespace; another provider for the same namespace waits in `connecting`.
+Without Web Locks each provider runs independently, and the gateway must
+reject duplicate live namespaces. `status` and `onStatus` expose state and,
+when known, the SHA-256 gateway DID-key fingerprint. `dispose()` releases
+the room and lock without forgetting the pairing, and the disposed provider
+cannot be reused. `unpair()` forgets the pairing for the origin, deletes
+this namespace's saved grant and stops publication; call it before
+`dispose()`, because it does nothing afterwards.
+Writes are denied by default: without a `confirm` option, `createProvider`
+still registers write and destructive tools, but rejects every call to them.
+Tool handlers must still enforce domain
 authorization, check cancellation and revalidate state before committing.
 See [provider runtime v1](spec/provider-runtime-v1.md) for the gateway
 handshake and control payload contract.
@@ -234,8 +241,9 @@ server.dispose();
 
 Each tool's risk follows `toolRisk(annotations)`: `readOnlyHint: true` is
 read; otherwise `destructiveHint: false` is write; anything else (including
-missing hints) is destructive. Write and destructive tools cannot be
-registered without `confirm`, which receives the `risk`. Set
+missing hints) is destructive. `McpServer.registerTool` throws for a write
+or destructive tool if the server has no `confirm`, which receives the
+`risk`. Set
 `destructiveHint: false` explicitly on non-destructive writes. A
 `tools/call` must carry the listed definition's digest in
 `_meta["mistl/definitionDigest"]` (see `definitionDigest`); the server
@@ -247,7 +255,8 @@ argument (such as `id` or `noteId`) and the other arguments being sent, plus
 a ready-made `text`, for example
 `window.confirm(confirmSummary(request, lang).text)`. Long values are
 shortened. Labels are available in English (`en`), Japanese (`ja`), and
-Chinese (`zh`); unsupported languages use English.
+Chinese (`zh`); unsupported languages, including region-tagged codes such as
+`ja-JP`, use English.
 
 MCP server instances are scoped to one authenticated peer session. The
 transport passes complete JSON-RPC UTF-8 bytes, not plaintext network
@@ -260,14 +269,19 @@ The daemon maps provider-local names to public names.
 * `encodeWire` / `decodeWire` validate the versioned JSON envelope.
 * `canonicalJson` / `canonicalBytes` produce deterministic JSON.
 * `splitFrames` / `FrameReassembler` use an injected authenticated
-  `FrameCipher`. The maximum cipher plaintext is 12,431 bytes (a 12 KiB
-  JSON chunk plus its authenticated header). Share a `ReassemblyBudget` between live peer sessions;
-  call `expire()` periodically (it returns the number of discarded records)
-  and `close()` when a session ends. Renew an ordered cipher session
-  if an incomplete record expires and synchronization is uncertain.
+  `FrameCipher`. A cipher must accept at least 12,431 bytes of plaintext
+  (a 12 KiB JSON chunk plus a header of up to 143 bytes); the built-in Noise
+  session cipher accepts up to 12,800 bytes
+  ([secure channel v1](spec/secure-channel-v1.md)). Share a
+  `ReassemblyBudget` between live peer sessions; call `expire()` periodically
+  and `close()` when a session ends. `expire()` returns 1 when an incomplete
+  message has exceeded its 10-second lifetime, which closes the reassembler,
+  and 0 otherwise. After that, or after `accept()` throws, start a new
+  session.
 * `verifyTicket` / `verifyGrant` validate owner, instance, validity,
   epoch, revocation and signatures via a supplied Ed25519 verifier.
-* `publicToolName` / `isPublicToolName` validate namespace routing names.
+* `publicToolName` builds a `namespace__name` routing name and throws on
+  invalid parts; `isPublicToolName` checks one.
 
 See [wire v1](spec/wire-v1.md) for the contract and
 [fixtures](vectors/wire-v1.json) for interoperability vectors.
@@ -276,14 +290,16 @@ The low-level `McpServer` does not authenticate by itself; `createProvider`
 establishes the authenticated channel and manages lifecycle and leadership.
 The gateway must enforce catalog approval and grant permissions, and the
 application must enforce domain access controls. Confirmation does not
-replace these controls. JSON Schema validation uses Ajv 2020-12, with a restricted
-schema subset (no references, IDs, anchors, patterns or formats).
-Ajv's runtime compilation requires a CSP that permits code generation;
-applications with stricter CSP need a compatible precompiled validator.
+replace these controls. JSON Schema validation uses Ajv 2020-12 in strict mode.
+An input schema must have `type: "object"` at the root, be at most 16 KiB and
+not use `$ref`, `$dynamicRef`, `$id`, `$anchor`, `pattern`, `patternProperties`
+or `format`. Ajv's runtime compilation requires a CSP that permits code
+generation. There is no option to supply a precompiled validator, so tools
+cannot be registered where the CSP forbids it.
 
 ## Changes
 
-* 0.2.0: reconnect uses `Noise_IK` and the provider ticket carries the provider's Noise key (`nk`), so a gateway restart no longer requires pairing again. Namespace approval grants are stored by the provider and presented on reconnect. Not wire-compatible with 0.1.0; pair again after upgrading.
+* 0.2.0: reconnect uses `Noise_IK` and the provider ticket carries the provider's Noise key (`nk`), so a gateway restart no longer requires pairing again. Namespace approval grants are stored by the provider and presented on reconnect. Not wire-compatible with 0.1.0; pair again after upgrading. A saved pairing whose ticket has no `nk` puts the provider in `error`: call `unpair()` before pairing.
 
 ## Development
 
