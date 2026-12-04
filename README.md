@@ -56,7 +56,7 @@ For a complete read-only tool, see the [book search example](examples/books-tool
 Import `statusMessage` from the SDK to display connection status labels. Use `statusMessage(provider.status, lang)` for the initial label and pass each status from `provider.onStatus` to update it. Labels are available in English (`en`), Japanese (`ja`), and Chinese (`zh`). Unsupported languages use English.
 
 To run the [pairing example](examples/pairing.html), build the SDK with `npm run build` and serve the checkout over local HTTP. For example, run `python3 -m http.server --bind 127.0.0.1` from the checkout and open `http://127.0.0.1:8000/examples/pairing.html`. The demo simulates pairing locally.
-Choose a language on the page or add `?lang=en`, `?lang=ja`, or `?lang=zh` to the local URL.
+The page opens in your browser's language (English, Japanese, or Chinese, falling back to English) and remembers the language you pick. You can also add `?lang=en`, `?lang=ja`, or `?lang=zh` to the local URL.
 Choose **Try successful pairing** to see the simulated
 connection move from Connecting to Connected without typing a code.
 Use `DEMO-STALL` to see the recovery hint after 30 seconds. The demo keeps

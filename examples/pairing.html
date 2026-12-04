@@ -118,10 +118,39 @@
       },
     };
 
-    function pickLanguage(requested, browser) {
-      const browserLanguage = String(browser ?? "").toLowerCase().split("-")[0];
-      return [requested, browserLanguage, "en"]
+    const LANGUAGE_KEY = "mistlib-mcp:pairing-language";
+
+    // Order: ?lang=, the visitor's saved choice, the browser's languages, then English.
+    function pickLanguage(requested, saved, browserLanguages) {
+      const browser = [].concat(browserLanguages ?? [])
+        .map((tag) => String(tag).toLowerCase().split("-")[0]);
+      return [requested, saved, ...browser, "en"]
         .find((candidate) => Object.hasOwn(translations, candidate));
+    }
+
+    // Storage can be missing or throw (private mode, file:// pages); the demo still works without it.
+    function browserStorage() {
+      try {
+        return globalThis.localStorage;
+      } catch {
+        return undefined;
+      }
+    }
+
+    function readSavedLanguage(storage) {
+      try {
+        return storage?.getItem(LANGUAGE_KEY) ?? null;
+      } catch {
+        return null;
+      }
+    }
+
+    function saveLanguage(storage, language) {
+      try {
+        storage?.setItem(LANGUAGE_KEY, language);
+      } catch {
+        // Ignore: ?lang= in the URL still keeps the choice for this reload.
+      }
     }
 
     function localizePage(doc, language) {
@@ -179,7 +208,8 @@
   <script>
     localizePage(document, pickLanguage(
       new URLSearchParams(location.search).get("lang"),
-      navigator.language,
+      readSavedLanguage(browserStorage()),
+      navigator.languages?.length ? navigator.languages : navigator.language,
     ));
   </script>
   <script type="module">
@@ -204,6 +234,7 @@
     const languageSelect = document.querySelector("#language");
     languageSelect.value = language;
     languageSelect.addEventListener("change", () => {
+      saveLanguage(browserStorage(), languageSelect.value);
       url.searchParams.set("lang", languageSelect.value);
       location.href = url.href;
     });

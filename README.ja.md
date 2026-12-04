@@ -55,7 +55,7 @@ async function pairFromUI(code: string) {
 接続状態のラベルを表示するには、SDK から `statusMessage` をインポートします。初期表示には `statusMessage(provider.status, lang)` を使い、更新時には `provider.onStatus` で受け取った状態を渡します。英語（`en`）、日本語（`ja`）、中国語（`zh`）に対応し、未対応の言語では英語で表示します。
 
 [ペアリング例](examples/pairing.html)を実行するには、`npm run build` で SDK をビルドし、チェックアウトしたディレクトリで `python3 -m http.server --bind 127.0.0.1` を実行して、`http://127.0.0.1:8000/examples/pairing.html` を開いてください。
-ページ内で言語を選ぶか、ローカル URL に `?lang=ja` を追加してください。
+ページはブラウザーの言語（英語・日本語・中国語、それ以外は英語）で開き、ページ内で選んだ言語を記憶します。ローカル URL に `?lang=ja` を追加して指定することもできます。
 
 `connecting` が 30 秒続いたら案内を表示し、保存済みのペアリングを維持したまま接続を待ちます。`connecting` 以外の状態に変わったら案内を消します。この例では、接続の案内とペアリングフォームのエラーを表示するコールバックをアプリが個別に用意します。空文字列を渡すと対応するメッセージが消えます。UI を取り外すときは `stopWatching()` を呼び出します。
 
