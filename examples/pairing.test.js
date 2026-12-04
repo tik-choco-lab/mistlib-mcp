@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { watchConnectionHint } from "../src/provider/connection-hint.js";
 import { pairingErrorMessage, WIRE_CODES } from "../src/wire/errors.js";
+import { statusMessage } from "../src/provider/status-message.js";
 
 const html = readFileSync(new URL("./pairing.html", import.meta.url), "utf8");
 const [, script] = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -41,6 +42,11 @@ test.each(["en", "ja", "zh"])("contains no copies of SDK messages for %s", (lang
   for (const code of [WIRE_CODES.INVALID_PAIRING_CODE, WIRE_CODES.EXPIRED]) {
     expect(html).not.toContain(pairingErrorMessage({ code }, lang));
   }
+  for (const state of ["unpaired", "connecting", "connected"]) {
+    expect(html).not.toContain(statusMessage({ state }, lang));
+  }
+  expect(html).toContain('from "../dist/provider/status-message.js"');
+  expect(html).toContain("statusMessage(status, language)");
 
   const onHint = vi.fn();
   const stop = watchConnectionHint(

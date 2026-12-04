@@ -89,9 +89,6 @@
         trySuccess: "Try successful pairing",
         simulate: "Simulate connection",
         unpair: "Unpair",
-        unpaired: "Unpaired",
-        connecting: "Connecting…",
-        connected: "Connected to mistl (simulated)",
       },
       ja: {
         title: "オフラインで試せるペアリング例",
@@ -105,9 +102,6 @@
         trySuccess: "成功するペアリングを試す",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
-        unpaired: "未ペアリング",
-        connecting: "接続中…",
-        connected: "mistl に接続済み（シミュレーション）",
       },
       zh: {
         title: "离线配对示例",
@@ -121,9 +115,6 @@
         trySuccess: "体验成功配对",
         simulate: "模拟连接",
         unpair: "取消配对",
-        unpaired: "未配对",
-        connecting: "正在连接…",
-        connected: "已连接到 mistl（模拟）",
       },
     };
 
@@ -172,6 +163,7 @@
   <script type="module">
     import { watchConnectionHint } from "../dist/provider/connection-hint.js";
     import { pairingErrorMessage, WIRE_CODES } from "../dist/wire/errors.js";
+    import { statusMessage } from "../dist/provider/status-message.js";
 
     const provider = createFakeProvider();
     const form = document.querySelector("#pairing-form");
@@ -179,7 +171,7 @@
     const button = form.querySelector("button");
     const successButton = document.querySelector("#try-success");
     const errorMessage = document.querySelector("#pairing-error");
-    const statusMessage = document.querySelector("#pairing-status");
+    const statusLabel = document.querySelector("#pairing-status");
     const hintMessage = document.querySelector("#connection-hint");
     const completeButton = document.querySelector("#complete-connection");
     const unpairButton = document.querySelector("#unpair");
@@ -205,8 +197,9 @@
       location.href = url.href;
     });
 
-    function showStatus({ state }) {
-      statusMessage.textContent = messages[state];
+    function showStatus(status) {
+      const { state } = status;
+      statusLabel.textContent = statusMessage(status, language);
       field.readOnly = state !== "unpaired";
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
       successButton.setAttribute("aria-disabled", String(state !== "unpaired"));
