@@ -105,8 +105,17 @@ provider.registerTool("note.rename", {
 
 1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
 2. Show “Connecting…” during `connecting`. A resolved `pair(code)` means the pairing was saved. Wait for `connected` before showing “Connected to mistl”.
-3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available. For `INVALID_PAIRING_CODE`, ask the user to check the code they typed. The format check runs locally before any network request. For other failures, ask the user to get a fresh code from mistl and try again. Use `pairingErrorMessage(error, lang)` to show this guidance in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English.
+3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
+
+Use `pairingErrorMessage(error, lang)` to display the message below in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English. An expired or mismatched code can also surface as a timeout.
+
+| Error code or failure | Message | Recovery step |
+| --- | --- | --- |
+| `INVALID_PAIRING_CODE` (invalid format) | Check the code you typed and try again. | Check the code against the one shown in mistl and re-enter it. The format check runs locally before any network request. |
+| `EXPIRED` (expiry reported) | Pairing failed. Get a fresh code from mistl and try again. | Get a new pairing code from mistl and submit it promptly. |
+| `AUTH_FAILED` (authentication mismatch) | Pairing failed. Get a fresh code from mistl and try again. | Get a fresh code from the intended mistl gateway and use it in the app. |
+| Transport failure or timeout (code may vary) | Pairing failed. Get a fresh code from mistl and try again. | Check the network connection and make sure mistl is reachable, then retry with a fresh code. |
 
 For a complete read-only tool, see the [book search example](examples/books-tool/books-tool.ts). It registers `search_books` over a small in-memory book list and returns matches such as *The Little Prince* with `toolResult`. Its test calls the tool through `tools/list` and `tools/call`.
 

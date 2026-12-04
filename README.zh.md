@@ -104,8 +104,17 @@ provider.registerTool("note.rename", {
 
 1. 用户启用 MCP 工具发布时，创建提供程序。通过 `provider.status` 获取初始状态，并用 `provider.onStatus` 订阅状态变化。如果状态为 `unpaired`，提示用户从 mistl 获取一次性配对码，并填入应用的配对表单。提交时调用 `provider.pair(code)`。
 2. 状态为 `connecting` 时显示“正在连接…”。`pair(code)` 成功返回表示配对信息已保存。等到状态变为 `connected` 后，再显示“已连接到 mistl”。
-3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。保持表单可用。如果错误为 `INVALID_PAIRING_CODE`，请提示用户检查输入的配对码。格式检查会在发出任何网络请求之前在本地完成。遇到其他错误时，请提示用户从 mistl 获取新的配对码后重试。
+3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。保持表单可用。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
+
+使用 `pairingErrorMessage(error, lang)` 可以用英语（`en`）、日语（`ja`）或中文（`zh`）显示下表中的消息。不支持的语言默认使用英语。配对码过期或不匹配也可能表现为超时。
+
+| 错误代码或故障类型 | 消息 | 恢复步骤 |
+| --- | --- | --- |
+| `INVALID_PAIRING_CODE`（格式无效） | 请检查输入的配对码后重试。 | 核对 mistl 显示的配对码，然后重新输入。格式会在发出网络请求前在本地检查。 |
+| `EXPIRED`（报告已过期） | 配对失败。请从 mistl 获取新的配对码后重试。 | 从 mistl 获取新的配对码并尽快提交。 |
+| `AUTH_FAILED`（身份验证不匹配） | 配对失败。请从 mistl 获取新的配对码后重试。 | 从要连接的 mistl 网关获取新的配对码，并在应用中输入。 |
+| 传输失败或超时（错误代码视情况而定） | 配对失败。请从 mistl 获取新的配对码后重试。 | 检查网络连接并确认可以访问 mistl，然后使用新的配对码重试。 |
 
 完整的只读工具示例请参见[图书搜索示例](examples/books-tool/books-tool.ts)。它基于内存中的一小份藏书列表注册 `search_books`，并用 `toolResult` 返回《小王子》等搜索结果。其测试通过 `tools/list` 和 `tools/call` 调用该工具。
 
