@@ -37,27 +37,84 @@ test.each([
   expect(showHint).toHaveBeenLastCalledWith("");
 });
 
-test.each([
-  ["ja", "en-US", "ja", "オフラインで試せるペアリング例"],
-  ["zh", "en-US", "zh", "离线配对示例"],
-  [null, "en-US", "en", "Offline pairing example"],
-  ["fr", "fr-FR", "en", "Offline pairing example"],
-])("sets html lang and title for ?lang=%s", (requested, browser, lang, title) => {
-  expect(html).toMatch(/<html lang="en">/);
-  expect(html).toContain("<title>Offline pairing example</title>");
+// Runs the page's classic (non-module) scripts the way a browser would on first load.
+const classicScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
+function memoryStorage(entries = {}) {
+  const data = new Map(Object.entries(entries));
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+  };
+}
+
+function loadPage({ search = "", languages = [], language, localStorage = memoryStorage() } = {}) {
   const doc = {
     documentElement: { lang: "en" },
     title: "",
     querySelector: () => ({}),
     querySelectorAll: () => [],
   };
-  const { pickLanguage, localizePage } = runInNewContext(
-    script + "\n({ pickLanguage, localizePage })",
-  );
-  localizePage(doc, pickLanguage(requested, browser));
+  const context = {
+    document: doc,
+    location: { search },
+    navigator: { languages, language },
+    localStorage,
+    URLSearchParams,
+  };
+  for (const code of classicScripts) runInNewContext(code, context);
+  return { doc, context };
+}
+
+test.each([
+  [["ja-JP", "en-US"], "ja", "オフラインで試せるペアリング例"],
+  [["zh-CN"], "zh", "离线配对示例"],
+  [["fr-FR"], "en", "Offline pairing example"],
+  [["fr-FR", "zh-TW", "ja"], "zh", "离线配对示例"],
+  [[], "en", "Offline pairing example"],
+])("first load with navigator.languages %j opens in %s", (languages, lang, title) => {
+  expect(html).toMatch(/<html lang="en">/);
+  expect(html).toContain("<title>Offline pairing example</title>");
+
+  const { doc } = loadPage({ languages });
   expect(doc.documentElement.lang).toBe(lang);
   expect(doc.title).toBe(title);
+});
+
+test("falls back to navigator.language when navigator.languages is unavailable", () => {
+  const { doc } = loadPage({ languages: undefined, language: "ja-JP" });
+  expect(doc.documentElement.lang).toBe("ja");
+});
+
+test("a saved choice survives reload and beats the browser language", () => {
+  const localStorage = memoryStorage();
+  const { context } = loadPage({ languages: ["ja-JP"], localStorage });
+  runInNewContext('saveLanguage(browserStorage(), "zh")', context);
+
+  const { doc } = loadPage({ languages: ["ja-JP"], localStorage });
+  expect(doc.documentElement.lang).toBe("zh");
+  expect(doc.title).toBe("离线配对示例");
+});
+
+test("?lang= overrides a saved choice; unknown values fall through", () => {
+  const localStorage = memoryStorage({ "mistlib-mcp:pairing-language": "zh" });
+  expect(loadPage({ search: "?lang=ja", localStorage }).doc.documentElement.lang).toBe("ja");
+  expect(loadPage({ search: "?lang=fr", localStorage }).doc.documentElement.lang).toBe("zh");
+  expect(loadPage({ search: "?lang=fr", languages: ["fr-FR"] }).doc.documentElement.lang).toBe("en");
+});
+
+test("works when localStorage throws", () => {
+  const localStorage = {
+    getItem() { throw new Error("SecurityError"); },
+    setItem() { throw new Error("SecurityError"); },
+  };
+  const { doc, context } = loadPage({ languages: ["zh-CN"], localStorage });
+  expect(doc.documentElement.lang).toBe("zh");
+  expect(() => runInNewContext('saveLanguage(browserStorage(), "ja")', context)).not.toThrow();
+});
+
+test("the language selector saves the explicit choice", () => {
+  expect(html).toMatch(/addEventListener\("change", \(\) => \{\s*saveLanguage\(browserStorage\(\), languageSelect\.value\);/);
 });
 
 test.each(["en", "ja", "zh"])("contains no copies of SDK messages for %s", (lang) => {

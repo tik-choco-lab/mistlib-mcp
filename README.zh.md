@@ -55,7 +55,7 @@ async function pairFromUI(code: string) {
 从 SDK 导入 `statusMessage` 即可显示连接状态标签。初次显示时使用 `statusMessage(provider.status, lang)`，更新时传入 `provider.onStatus` 回调收到的状态。支持英语（`en`）、日语（`ja`）和中文（`zh`），不支持的语言默认显示英语。
 
 要运行[配对示例](examples/pairing.html)，请运行 `npm run build` 构建 SDK，在检出目录运行 `python3 -m http.server --bind 127.0.0.1`，然后打开 `http://127.0.0.1:8000/examples/pairing.html`。
-可在页面上选择语言，也可在本地 URL 末尾添加 `?lang=zh`。
+页面会以浏览器语言（英语、日语或中文，其他语言回退为英语）打开，并记住你在页面上选择的语言。也可在本地 URL 末尾添加 `?lang=zh`。
 
 如果 `connecting` 状态持续 30 秒，请显示提示，保留已保存的配对信息并继续等待。离开 `connecting` 状态时清除提示。此示例由应用分别提供显示连接提示和配对表单错误的回调。传入空字符串即可清除对应消息。移除界面时调用 `stopWatching()`。
 
