@@ -22,18 +22,32 @@ To try the flow offline, open the [pairing demo](examples/pairing.html) as descr
 
 This creates a provider, shows its connection status, publishes one read-only tool, and pairs from your form with error handling. Call `pairFromUI(code)` when the user submits a pairing code.
 
+Add an empty `<p id="mcp-connection-hint" role="status"></p>` to the pairing UI. After 30 seconds of continuous connecting, it asks users to check that mistl is open and both devices are online. The hint clears when the connection status changes. Call `disposePairingUI()` when removing the pairing UI.
+
 ```ts
-import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { createProvider, pairingErrorMessage, statusMessage, watchConnectionHint } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 
 const lang = "en";
 const statusLabel = document.querySelector("#mcp-status")!;
+const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
 const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
-provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+const stopWatchingHint = watchConnectionHint(provider, {
+  lang,
+  onHint: (message) => { connectionHint.textContent = message; },
+});
+
+function disposePairingUI() {
+  stopWatchingHint();
+  stopWatchingStatus();
+  connectionHint.textContent = "";
+}
 
 provider.registerTool("note.list", {
   inputSchema: { type: "object", additionalProperties: false },
