@@ -69,6 +69,7 @@
         aria-describedby="code-help pairing-error">
       <button type="submit" data-message="pair"></button>
       <button id="try-success" type="submit" data-message="trySuccess"></button>
+      <button id="try-stall" type="submit" data-message="tryStall"></button>
     </form>
     <p id="code-help"></p>
     <p id="pairing-error" role="alert"></p>
@@ -90,6 +91,7 @@
         codeLabel: "Pairing code",
         pair: "Pair",
         trySuccess: "Try successful pairing",
+        tryStall: "Try a stalled connection (hint after 3 seconds)",
         simulate: "Simulate connection",
         unpair: "Unpair",
       },
@@ -104,6 +106,7 @@
         codeLabel: "ペアリングコード",
         pair: "ペアリング",
         trySuccess: "成功するペアリングを試す",
+        tryStall: "接続が進まない場合を試す（3秒後に復旧の案内）",
         simulate: "接続をシミュレート",
         unpair: "ペアリングを解除",
       },
@@ -118,6 +121,7 @@
         codeLabel: "配对码",
         pair: "配对",
         trySuccess: "体验成功配对",
+        tryStall: "体验连接停滞（3秒后显示恢复提示）",
         simulate: "模拟连接",
         unpair: "取消配对",
       },
@@ -227,6 +231,7 @@
     const field = document.querySelector("#pairing-code");
     const button = form.querySelector("button");
     const successButton = document.querySelector("#try-success");
+    const stallButton = document.querySelector("#try-stall");
     const errorMessage = document.querySelector("#pairing-error");
     const statusLabel = document.querySelector("#pairing-status");
     const hintMessage = document.querySelector("#connection-hint");
@@ -234,7 +239,10 @@
     const unpairButton = document.querySelector("#unpair");
     const url = new URL(location.href);
     const language = document.documentElement.lang;
-    const hintDelay = Number(url.searchParams.get("hintDelayMs"));
+    const requestedHintDelay = Number(url.searchParams.get("hintDelayMs"));
+    const hintDelay = Number.isInteger(requestedHintDelay) && requestedHintDelay > 0 &&
+      requestedHintDelay <= 30_000 ? requestedHintDelay : undefined;
+    let stopWatchingHint;
 
     const languageSelect = document.querySelector("#language");
     languageSelect.value = language;
@@ -250,6 +258,7 @@
       field.readOnly = state !== "unpaired";
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
       successButton.setAttribute("aria-disabled", String(state !== "unpaired"));
+      stallButton.setAttribute("aria-disabled", String(state !== "unpaired"));
       if (state === "unpaired" && document.activeElement === unpairButton) {
         field.focus();
       }
@@ -258,17 +267,14 @@
 
     provider.onStatus(showStatus);
     showStatus(provider.status);
-    watchConnectionHint(provider, {
-      lang: language,
-      delayMs: Number.isInteger(hintDelay) && hintDelay > 0 && hintDelay <= 30_000 ? hintDelay : undefined,
-      onHint(hint) {
-        hintMessage.textContent = hint;
-        if (hint === "" && document.activeElement === completeButton) {
-          unpairButton.focus();
-        }
-        completeButton.hidden = hint === "";
-      },
-    });
+
+    function showHint(hint) {
+      hintMessage.textContent = hint;
+      if (hint === "" && document.activeElement === completeButton) {
+        unpairButton.focus();
+      }
+      completeButton.hidden = hint === "";
+    }
 
     completeButton.addEventListener("click", () => provider.completeConnection());
     unpairButton.addEventListener("click", () => provider.unpair());
@@ -277,7 +283,15 @@
       event.preventDefault();
       if (provider.status.state !== "unpaired") return;
 
-      if (event.submitter === successButton) field.value = "DEMO-2345";
+      const tryStall = event.submitter === stallButton;
+      if (tryStall) field.value = "DEMO-STALL";
+      else if (event.submitter === successButton) field.value = "DEMO-2345";
+      stopWatchingHint?.();
+      stopWatchingHint = watchConnectionHint(provider, {
+        lang: language,
+        delayMs: tryStall ? 3000 : hintDelay,
+        onHint: showHint,
+      });
       errorMessage.textContent = "";
       field.removeAttribute("aria-invalid");
       try {
