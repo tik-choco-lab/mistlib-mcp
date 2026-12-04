@@ -50,6 +50,8 @@ async function pairFromUI(code: string) {
 3. 即使状态仍为 `unpaired`，也要捕获 `pair(code)` 的拒绝。保持表单可用。如果错误为 `INVALID_PAIRING_CODE`，请提示用户检查输入的配对码。格式检查会在发出任何网络请求之前在本地完成。遇到其他错误时，请提示用户从 mistl 获取新的配对码后重试。
 4. 如果已有保存的配对信息，创建提供程序时会自动开始重新连接。沿用相同的状态显示方式。如果保存的配对已失效，或用户想切换网关，请等待 `provider.unpair()` 完成，再重复首次配对流程。
 
+完整的只读工具示例请参见[图书搜索示例](examples/books-tool/books-tool.ts)。它基于内存中的一小份藏书列表注册 `search_books`，并用 `toolResult` 返回《小王子》等搜索结果。其测试通过 `tools/list` 和 `tools/call` 调用该工具。
+
 从 SDK 导入 `statusMessage` 即可显示连接状态标签。初次显示时使用 `statusMessage(provider.status, lang)`，更新时传入 `provider.onStatus` 回调收到的状态。支持英语（`en`）、日语（`ja`）和中文（`zh`），不支持的语言默认显示英语。
 
 要运行[配对示例](examples/pairing.html)，请运行 `npm run build` 构建 SDK，在检出目录运行 `python3 -m http.server --bind 127.0.0.1`，然后打开 `http://127.0.0.1:8000/examples/pairing.html`。
