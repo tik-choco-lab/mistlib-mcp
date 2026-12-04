@@ -21,18 +21,32 @@
 
 下面的最小示例会创建提供程序、显示连接状态、发布一个只读工具，并通过表单进行配对和错误提示。用户提交配对码时调用 `pairFromUI(code)`。
 
+在配对界面中添加一个空的 `<p id="mcp-connection-hint" role="status"></p>`。连接持续 30 秒时，提示用户确认 mistl 已打开且两台设备均已联网。连接状态改变后，提示会消失。移除配对界面时，请调用 `disposePairingUI()`。
+
 ```ts
-import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { createProvider, pairingErrorMessage, statusMessage, watchConnectionHint } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 
-const lang = "en";
+const lang = "zh";
 const statusLabel = document.querySelector("#mcp-status")!;
+const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
 const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
-provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+const stopWatchingHint = watchConnectionHint(provider, {
+  lang,
+  onHint: (message) => { connectionHint.textContent = message; },
+});
+
+function disposePairingUI() {
+  stopWatchingHint();
+  stopWatchingStatus();
+  connectionHint.textContent = "";
+}
 
 provider.registerTool("note.list", {
   inputSchema: { type: "object", additionalProperties: false },

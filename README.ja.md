@@ -21,18 +21,32 @@ mistl でワンタイムのペアリングコードを取得し、アプリの�
 
 プロバイダーを作成して接続状態を表示し、読み取り専用ツールを 1 つ公開して、フォームからのペアリングとエラー表示を行う最小限の例です。ユーザーがペアリングコードを送信したら `pairFromUI(code)` を呼び出します。
 
+ペアリング画面に空の `<p id="mcp-connection-hint" role="status"></p>` を追加します。接続中の状態が 30 秒続くと、mistl が開いていて両方の端末がオンラインか確認するよう案内します。接続状態が変わると案内は消えます。ペアリング画面を破棄するときは `disposePairingUI()` を呼び出します。
+
 ```ts
-import { createProvider, pairingErrorMessage, statusMessage } from "@tik-choco/mistlib-mcp";
+import { createProvider, pairingErrorMessage, statusMessage, watchConnectionHint } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 
-const lang = "en";
+const lang = "ja";
 const statusLabel = document.querySelector("#mcp-status")!;
+const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
 const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
-provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
+
+const stopWatchingHint = watchConnectionHint(provider, {
+  lang,
+  onHint: (message) => { connectionHint.textContent = message; },
+});
+
+function disposePairingUI() {
+  stopWatchingHint();
+  stopWatchingStatus();
+  connectionHint.textContent = "";
+}
 
 provider.registerTool("note.list", {
   inputSchema: { type: "object", additionalProperties: false },
