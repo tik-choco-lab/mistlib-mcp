@@ -214,6 +214,9 @@
       field.readOnly = state !== "unpaired";
       button.setAttribute("aria-disabled", String(state !== "unpaired"));
       successButton.setAttribute("aria-disabled", String(state !== "unpaired"));
+      if (state === "unpaired" && document.activeElement === unpairButton) {
+        field.focus();
+      }
       unpairButton.hidden = state === "unpaired";
     }
 
@@ -224,6 +227,9 @@
       delayMs: Number.isInteger(hintDelay) && hintDelay > 0 && hintDelay <= 30_000 ? hintDelay : undefined,
       onHint(hint) {
         hintMessage.textContent = hint;
+        if (hint === "" && document.activeElement === completeButton) {
+          unpairButton.focus();
+        }
         completeButton.hidden = hint === "";
       },
     });
@@ -240,11 +246,13 @@
       field.removeAttribute("aria-invalid");
       try {
         await provider.pair(field.value);
+        unpairButton.focus();
       } catch (error) {
         if (error?.code === WIRE_CODES.INVALID_PAIRING_CODE) {
           field.setAttribute("aria-invalid", "true");
         }
         errorMessage.textContent = pairingErrorMessage(error, language);
+        field.focus();
       }
     });
   </script>
