@@ -19,6 +19,8 @@ Use the application's existing, configured mistseed shared node.
 3. Catch a rejected `pair(code)` even if the state stays `unpaired`, and keep the form available. For `INVALID_PAIRING_CODE`, ask the user to check the code they typed. The format check runs locally before any network request. For other failures, ask the user to get a fresh code from mistl and try again. Use `pairingErrorMessage(error, lang)` to show this guidance in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English.
 4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
+Import `statusMessage` from the SDK to display connection status labels. Use `statusMessage(provider.status, lang)` for the initial label and pass each status from `provider.onStatus` to update it. Labels are available in English (`en`), Japanese (`ja`), and Chinese (`zh`). Unsupported languages use English.
+
 To run the [pairing example](examples/pairing.html), build the SDK with `npm run build` and serve the checkout over local HTTP. For example, run `python3 -m http.server --bind 127.0.0.1` from the checkout and open `http://127.0.0.1:8000/examples/pairing.html`. The demo simulates pairing locally.
 Choose a language on the page or add `?lang=en`, `?lang=ja`, or `?lang=zh` to the local URL.
 Choose **Try successful pairing** to see the simulated
