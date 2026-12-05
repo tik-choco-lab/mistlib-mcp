@@ -5,7 +5,7 @@
 这是一个独立于传输层的 TypeScript/ESM SDK，供浏览器应用将自身功能作为 MCP 工具发布给 mistl。
 此软件包不依赖 mistlib 或 mistseed，也不会创建自己的网络节点。`./mistseed` 适配器只调用你传给 `fromMistseed` 的共享节点函数，其中包括用于获取该节点的 `ensureNode()`。
 
-如果 tc-books 支持与 mistl 集成，你就可以对 mistl 说：“在 tc-books 里找一下《小王子》。”tc-books 会搜索自己的藏书，mistl 会向你显示结果。
+例如，记账应用 tc-books 支持 MCP，因此 mistl 可以处理你在 tc-books 中的账本。
 
 ## 用法
 
@@ -33,7 +33,7 @@ const statusLabel = document.querySelector("#mcp-status")!;
 const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
-const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+const provider = createProvider({ namespace: "example-notes", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
 const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
 
@@ -77,7 +77,7 @@ const lang = "zh";
 const note = { id: "shopping", title: "Shopping list" };
 
 const provider = createProvider({
-  namespace: "tc-note",
+  namespace: "example-notes",
   title: "Notes",
   transport: fromMistseed(node),
   confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
@@ -150,7 +150,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
 
 #### 首次只读检查
 
-应用显示“已连接到 mistl”（`connected`）后，请对 mistl 说“列出我在 tc-note 里的笔记”。此请求会使用空参数（`{}`）调用只读工具 `note.list`。
+示例笔记应用显示“已连接到 mistl”（`connected`）后，请对 mistl 说“列出我在笔记应用里的笔记”。此请求会使用空参数（`{}`）调用下方代码注册的只读工具 `note.list`。
 
 如果应用中有笔记，mistl 应列出这些笔记。成功返回空列表（`[]`）表示已成功读取应用中的笔记，当前共有 0 条。如果 mistl 报错或请求超时，则检查失败。
 
@@ -159,7 +159,7 @@ import { createProvider } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 import { listNotes, createNote } from "./notes.js";
-const provider = createProvider({ namespace: "tc-note", title: "Notes",
+const provider = createProvider({ namespace: "example-notes", title: "Notes",
   transport: fromMistseed(node),
   confirm: ({ name, arguments: args, signal }) => {
     if (signal.aborted || name !== "note.create" || typeof args.title !== "string") return false;

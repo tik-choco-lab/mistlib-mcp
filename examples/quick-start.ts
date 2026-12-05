@@ -7,7 +7,7 @@ const statusLabel = document.querySelector("#mcp-status")!;
 const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
-const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+const provider = createProvider({ namespace: "example-notes", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
 const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
 

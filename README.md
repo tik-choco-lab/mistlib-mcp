@@ -6,7 +6,7 @@ Transport-independent TypeScript/ESM SDK for browser applications
 that expose their own functions as MCP tools to mistl.
 The package does not depend on mistlib or mistseed and creates no network node of its own. The `./mistseed` adapter only calls the shared-node functions you pass to `fromMistseed`, including `ensureNode()` to obtain that node.
 
-If tc-books adds a mistl integration, you could ask mistl, “Find *The Little Prince* in tc-books.” tc-books would search its book collection, and mistl would show you the result.
+For example, tc-books is a bookkeeping app with an MCP integration, so mistl can work with your ledger in tc-books.
 
 ## Usage
 
@@ -34,7 +34,7 @@ const statusLabel = document.querySelector("#mcp-status")!;
 const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
-const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+const provider = createProvider({ namespace: "example-notes", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
 const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
 
@@ -78,7 +78,7 @@ const lang = "en";
 const note = { id: "shopping", title: "Shopping list" };
 
 const provider = createProvider({
-  namespace: "tc-note",
+  namespace: "example-notes",
   title: "Notes",
   transport: fromMistseed(node),
   confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
@@ -155,7 +155,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
 
 #### First read-only check
 
-Once the app shows “Connected to mistl” (`connected`), ask mistl “List my notes from tc-note.” This uses the read-only `note.list` tool with empty arguments (`{}`).
+Once the example notes app shows “Connected to mistl” (`connected`), ask mistl “List my notes from the notes app.” This calls the read-only `note.list` tool registered below with empty arguments (`{}`).
 
 If the app has notes, mistl should list them. A successful empty list (`[]`) means the app was read successfully and has no notes. If mistl reports an error or the request times out, the check failed.
 
@@ -164,7 +164,7 @@ import { createProvider } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 import { listNotes, createNote } from "./notes.js";
-const provider = createProvider({ namespace: "tc-note", title: "Notes",
+const provider = createProvider({ namespace: "example-notes", title: "Notes",
   transport: fromMistseed(node),
   confirm: ({ name, arguments: args, signal }) => {
     if (signal.aborted || name !== "note.create" || typeof args.title !== "string") return false;

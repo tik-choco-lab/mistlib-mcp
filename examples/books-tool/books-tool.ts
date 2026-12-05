@@ -1,4 +1,4 @@
-// A read-only book search tool in the style of a tc-books integration.
+// A read-only book search tool for a sample library app.
 // Copy this file into your app and replace `books` with your own collection.
 import { toolResult, type McpServer, type ToolDefinition } from "@tik-choco/mistlib-mcp/mcp";
 

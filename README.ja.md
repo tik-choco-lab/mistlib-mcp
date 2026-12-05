@@ -5,7 +5,7 @@
 ブラウザーアプリケーションが自身の機能を MCP ツールとして mistl に公開するための、トランスポートに依存しない TypeScript/ESM SDK です。
 このパッケージは mistlib にも mistseed にも依存せず、独自のネットワークノードも作成しません。`./mistseed` アダプターは、`fromMistseed` に渡された共有ノードの関数を呼び出すだけです（そのノードを取得するための `ensureNode()` を含みます）。
 
-tc-books が mistl との連携に対応したら、mistl に「tc-books で『星の王子さま』を探して」と頼めます。tc-books が蔵書を検索し、mistl が結果を表示します。
+例えば、帳簿管理アプリの tc-books は MCP に対応しており、mistl から tc-books の帳簿を扱えます。
 
 ## 使い方
 
@@ -33,7 +33,7 @@ const statusLabel = document.querySelector("#mcp-status")!;
 const connectionHint = document.querySelector("#mcp-connection-hint")!;
 const pairingError = document.querySelector("#mcp-pairing-error")!;
 
-const provider = createProvider({ namespace: "tc-note", title: "Notes", transport: fromMistseed(node) });
+const provider = createProvider({ namespace: "example-notes", title: "Notes", transport: fromMistseed(node) });
 statusLabel.textContent = statusMessage(provider.status, lang);
 const stopWatchingStatus = provider.onStatus((status) => { statusLabel.textContent = statusMessage(status, lang); });
 
@@ -77,7 +77,7 @@ const lang = "ja";
 const note = { id: "shopping", title: "Shopping list" };
 
 const provider = createProvider({
-  namespace: "tc-note",
+  namespace: "example-notes",
   title: "Notes",
   transport: fromMistseed(node),
   confirm: (request) => !request.signal.aborted && window.confirm(confirmSummary(request, lang).text),
@@ -150,7 +150,7 @@ function setupPairingUI(provider, showConnectionHint, showPairingError) {
 
 #### 最初の読み取り確認
 
-アプリに「mistl に接続済み」（`connected`）と表示されたら、mistl に「tc-note のノートを一覧表示して」と頼みます。このリクエストは読み取り専用の `note.list` ツールを空の引数（`{}`）で呼び出します。
+サンプルのノートアプリに「mistl に接続済み」（`connected`）と表示されたら、mistl に「ノートアプリのノートを一覧表示して」と頼みます。このリクエストは、以下のコードで登録する読み取り専用の `note.list` ツールを空の引数（`{}`）で呼び出します。
 
 ノートがあれば、mistl に一覧が表示されます。正常に空の一覧（`[]`）が返った場合は、アプリからの読み取りに成功し、ノートが 0 件だったことを示します。mistl がエラーを報告した場合やリクエストがタイムアウトした場合は、確認に失敗しています。
 
@@ -159,7 +159,7 @@ import { createProvider } from "@tik-choco/mistlib-mcp";
 import { fromMistseed } from "@tik-choco/mistlib-mcp/mistseed";
 import * as node from "@tik-choco/mistseed/node";
 import { listNotes, createNote } from "./notes.js";
-const provider = createProvider({ namespace: "tc-note", title: "Notes",
+const provider = createProvider({ namespace: "example-notes", title: "Notes",
   transport: fromMistseed(node),
   confirm: ({ name, arguments: args, signal }) => {
     if (signal.aborted || name !== "note.create" || typeof args.title !== "string") return false;

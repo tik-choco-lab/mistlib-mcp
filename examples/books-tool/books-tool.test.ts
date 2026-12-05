@@ -26,7 +26,7 @@ afterEach(() => { for (const s of servers.splice(0)) s.dispose(); });
 
 async function connect() {
   const transport = new MemoryTransport();
-  const server = new McpServer({ namespace: "tc-books", transport });
+  const server = new McpServer({ namespace: "example-books", transport });
   servers.push(server);
   registerBookTools(server);
   await transport.request(0, "initialize",
