@@ -258,6 +258,17 @@ shortened. Labels are available in English (`en`), Japanese (`ja`), and
 Chinese (`zh`); unsupported languages, including region-tagged codes such as
 `ja-JP`, use English.
 
+The SDK's checks cover tool risk and definitions; what a change means and
+who may make it are up to your app. The [note editing
+example](examples/notes-tool/notes-tool.ts) shows one way to handle this. Its
+confirmation shows the note's title and its content before and after the
+edit. `edit_note` takes the version returned by `get_note`. Right before
+saving, the handler checks again that the user may still edit the note and
+that it is still at the approved version. If either check fails, nothing is
+saved. Its test covers a denied confirmation, a note changed or made
+inaccessible while the confirmation is open, and a definition changed after
+listing.
+
 MCP server instances are scoped to one authenticated peer session. The
 transport passes complete JSON-RPC UTF-8 bytes, not plaintext network
 packets. Establish authorization and the secure channel before creating
