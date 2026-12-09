@@ -48,7 +48,11 @@ static key, and the bindings must match both DIDs. The gateway admits
 the provider's static key only when the presented ticket's `nk` equals
 it, so a gateway restart does not require pairing again. No credentials are sent before
 binding verification. The gateway may have a different transport node
-ID after a restart, and the prologue uses the current IDs.
+ID after a restart, and the prologue uses the current IDs. It may also
+keep the same node ID. Once a session is selected, the provider ignores
+hello records except one from the selected node whose `bootNonce` differs
+from the session's: that ends the session (the gateway restarted) and the
+provider reconnects.
 
 | Direction | Outer type | Decoded `data` bytes |
 | --- | --- | --- |
@@ -104,7 +108,9 @@ wire control size limit. Binding records retain their secure-channel v1
 format. A record with a different room, peer or sid is ignored; once an
 ordered Noise cipher is selected, a failed decryption is fatal (including
 an invalid close for that session). The sender never retries ciphertext
-or an RPC with an unknown execution result. A new connection always
+or an RPC with an unknown execution result. A browser provider sends
+`mcp.close` on `pagehide`, so the gateway can accept the reloaded page's
+session for the same namespace without waiting for expiry. A new connection always
 starts a fresh handshake and MCP initialization.
 
 The local provider storage key is `mist-mcp:v1:pairing`. The runtime's

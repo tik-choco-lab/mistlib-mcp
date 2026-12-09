@@ -6,6 +6,7 @@ import type { JsonObject } from "../wire/json.js";
 import { isNamespace } from "../wire/names.js";
 import { isOrigin, isProviderTicket, isNamespaceGrant } from "../wire/credentials.js";
 import type { ProviderTicket, NamespaceGrant } from "../wire/credentials.js";
+import { sha256Hex } from "../wire/sha256.js";
 import { MCP_VERSION, MAX_TOOLS, encodeWire } from "../wire/messages.js";
 import { splitFrames, FrameReassembler } from "../wire/framing.js";
 import { WIRE_CODES, WireError } from "../wire/errors.js";
@@ -14,7 +15,7 @@ import type { BindingSigner, NoiseHandshake, StaticKeypair, ClosableFrameCipher,
 import { createOriginSigner } from "./identity.js";
 import { Inbox, pairingRoom, isPermanentRoom, sha256, PAIRING_KEY, SESSION_TIMEOUT, PAIR_TIMEOUT, LIVENESS_TIMEOUT,
   validateTicket, sealControl, openControl, check, abortable, delay } from "./protocol.js";
-import type { Provider, ProviderOptions, ProviderStatus, PairingStorage } from "./types.js";
+import type { Provider, ProviderAccess, ProviderOptions, ProviderStatus, PairingStorage } from "./types.js";
 
 interface Pairing {
   v: 1; gatewayDid: string; remoteStatic: string; localPrivate: string; localPublic: string;
@@ -36,13 +37,20 @@ function readPairing(raw: string): Pairing {
 /** Gateway → provider notification carrying the signed namespace approval. */
 export const GRANT_NOTIFICATION = "notifications/mistl/namespace_grant";
 const grantKey = (namespace: string) => `${PAIRING_KEY}:grant:${namespace}`;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+/** Structural binding only: the gateway verifies the signature, revocation and catalog digest. */
+function grantBound(g: unknown, namespace: string, ticket: ProviderTicket): g is NamespaceGrant {
+  const now = nowSeconds();
+  return isNamespaceGrant(g) && g.namespace === namespace && g.ticketId === ticket.id && g.iss === ticket.iss &&
+    g.aud === ticket.aud && g.origin === ticket.origin && g.instance === ticket.instance && g.epoch === ticket.epoch &&
+    g.nbf <= now && now < g.exp;
+}
 function savedGrant(storage: PairingStorage, namespace: string, ticket: ProviderTicket): NamespaceGrant | undefined {
   try {
     const raw = storage.getItem(grantKey(namespace));
     if (raw === null) return undefined;
     const g = parseJson(new TextEncoder().encode(raw));
-    if (isNamespaceGrant(g) && g.namespace === namespace && g.ticketId === ticket.id && g.aud === ticket.aud &&
-      g.iss === ticket.iss && Math.floor(Date.now() / 1000) < g.exp) return g;
+    if (grantBound(g, namespace, ticket)) return g;
   } catch { /* fall through */ }
   return undefined;
 }
@@ -80,6 +88,8 @@ class Runtime implements Provider {
     this.storage = options.storage ?? globalThis.localStorage;
     localListeners.add(this.refresh);
     globalThis.addEventListener?.("storage", this.storageChanged);
+    globalThis.addEventListener?.("pagehide", this.pageHidden);
+    globalThis.addEventListener?.("pageshow", this.pageShown);
     this.refresh();
   }
   get status(): ProviderStatus { return { ...this.currentStatus }; }
@@ -94,6 +104,28 @@ class Runtime implements Provider {
   private getSigner(): Promise<BindingSigner> {
     if (this.options.signer) return Promise.resolve(this.options.signer);
     return this.signerPromise ??= createOriginSigner().catch(error => { this.signerPromise = undefined; throw error; });
+  }
+  /** Unload ends the session with a best-effort mcp.close, so the gateway frees the namespace before a reload reconnects. */
+  private pageHidden = (): void => {
+    if (this.disposed || !this.runController) return;
+    this.runController.abort(); this.raw = undefined;
+  };
+  private pageShown = (event: Event): void => { if ((event as PageTransitionEvent).persisted) this.refresh(); };
+  access(): ProviderAccess | undefined {
+    if (this.disposed) return undefined;
+    try {
+      const raw = this.storage.getItem(PAIRING_KEY);
+      if (raw === null) return undefined;
+      const { gatewayDid, ticket } = readPairing(raw);
+      const now = nowSeconds();
+      if (ticket.origin !== this.origin || ticket.iss !== gatewayDid || now < ticket.nbf || now >= ticket.exp) return undefined;
+      const catalog = [...this.tools].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+        .map(([name, tool]) => ({ name, ...tool.definition }));
+      const catalogDigest = sha256Hex(canonicalBytes(catalog as unknown as JsonObject[]));
+      const found = savedGrant(this.storage, this.options.namespace, ticket);
+      const grant = found?.catalogDigest === catalogDigest ? found : undefined;
+      return { gatewayDid, ticket, catalogDigest, actions: grant ? [...grant.actions] : [], ...(grant ? { grant } : {}) };
+    } catch { return undefined; }
   }
   private storageChanged = (event: StorageEvent) => { if (event.key === PAIRING_KEY || event.key === null) this.refresh(); };
   private refresh = (): void => {
@@ -174,7 +206,7 @@ class Runtime implements Provider {
       inbox = new Inbox(transport, room, controller);
       await abortable(transport.join(room), signal);
       const { from, hello } = await inbox.hello(h => helloCompatible(h) && !!ed25519PublicKeyFromDidKey(h.gatewayDid));
-      const sid = randomId(); inbox.select(from, sid);
+      const sid = randomId(); inbox.select(from, sid, hello.bootNonce);
       deadline = setTimeout(() => controller.abort(), SESSION_TIMEOUT);
       handshake = await pairInitiator({ code, localStatic: keys, prologue: { roomId: room, initiatorNodeId: transport.selfNodeId, responderNodeId: from } });
       check(signal);
@@ -231,7 +263,7 @@ class Runtime implements Provider {
       await abortable(transport.join(room), signal);
       const found = await inbox.hello(h => helloCompatible(h) && h.gatewayDid === record.gatewayDid && h.instance === record.instance);
       from = found.from; const hello = found.hello;
-      sid = randomId(); inbox.select(from, sid);
+      sid = randomId(); inbox.select(from, sid, hello.bootNonce);
       handshake = await reconnectInitiator({ localStatic: localStatic(record), remoteStatic: unbase64url(record.remoteStatic),
         prologue: { roomId: room, initiatorNodeId: transport.selfNodeId, responderNodeId: from } });
       check(signal);
@@ -272,8 +304,7 @@ class Runtime implements Provider {
         onNotification: (method, params) => {
           if (method !== GRANT_NOTIFICATION || !isObject(params) || params.namespace !== this.options.namespace) return;
           const g = params.grant;
-          if (!isNamespaceGrant(g) || g.namespace !== this.options.namespace || g.ticketId !== record.ticket.id ||
-            g.aud !== record.ticket.aud || g.iss !== record.ticket.iss || !pairingUnchanged()) return;
+          if (!grantBound(g, this.options.namespace, record.ticket) || !pairingUnchanged()) return;
           try { this.storage.setItem(grantKey(this.options.namespace), canonicalJson(g as unknown as JsonObject)); } catch { /* best effort */ }
         }, transport: {
           onMessage: () => () => {}, // ordered inbox drives receive() directly below
@@ -332,6 +363,7 @@ class Runtime implements Provider {
     if (!this.disposed) {
       this.disposed = true; this.pairController?.abort(); this.runController?.abort(); this.server?.dispose();
       localListeners.delete(this.refresh); globalThis.removeEventListener?.("storage", this.storageChanged);
+      globalThis.removeEventListener?.("pagehide", this.pageHidden); globalThis.removeEventListener?.("pageshow", this.pageShown);
       this.statusListeners.clear(); this.tools.clear();
     }
     await Promise.allSettled([this.pairing, this.run]);

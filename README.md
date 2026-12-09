@@ -199,6 +199,21 @@ Writes are denied by default: without a `confirm` option, `createProvider`
 still registers write and destructive tools, but rejects every call to them.
 Tool handlers must still enforce domain
 authorization, check cancellation and revalidate state before committing.
+To check what the gateway has approved for this namespace, call
+`provider.access()` in `confirm` and in read handlers instead of reading the
+storage keys above, which are internal and may change. It returns
+`undefined` unless a pairing ticket is currently valid. Otherwise it returns
+the gateway DID, the ticket, the current `catalogDigest` and `actions`:
+the actions of the saved namespace grant when that grant is bound to the
+ticket, unexpired and approved for the current catalog, or `[]`. Use
+`actions` only to narrow what your app allows. The gateway verifies grant
+signatures, revocation and its live policy, and your app still decides who
+may change what.
+If the gateway restarts with the same node ID, the provider ends the old
+session as soon as the new `mcp.hello` arrives and reconnects. On
+`pagehide` it sends `mcp.close` so the gateway frees the namespace before a
+reloaded page connects, and it reconnects when the page is restored from the
+back/forward cache.
 See [provider runtime v1](spec/provider-runtime-v1.md) for the gateway
 handshake and control payload contract.
 
@@ -310,6 +325,7 @@ cannot be registered where the CSP forbids it.
 
 ## Changes
 
+* 0.3.0: adds `confirmSummary`, `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, lenient pairing-code input (spaces, dashes, lowercase and look-alike characters) and `provider.access()`. The provider recovers immediately when a restarted gateway reuses its node ID and sends `mcp.close` on page unload. Wire-compatible with 0.2.0; no new pairing is needed. The helpers in this README need 0.3.0 or later; 0.2.0 does not include them.
 * 0.2.0: reconnect uses `Noise_IK` and the provider ticket carries the provider's Noise key (`nk`), so a gateway restart no longer requires pairing again. Namespace approval grants are stored by the provider and presented on reconnect. Not wire-compatible with 0.1.0; pair again after upgrading. A saved pairing whose ticket has no `nk` puts the provider in `error`: call `unpair()` before pairing.
 
 ## Development
@@ -322,7 +338,9 @@ npm run build
 
 `npm run test:all` runs all Vitest suites, including secure-channel and
 provider integration tests. For a quick check of the wire protocol and MCP
-foundation, run `npm run test:quick`.
+foundation, run `npm run test:quick`. `npm run test` also packs the
+package and imports every export from the tarball, so run `npm run build`
+first.
 
 The release workflow requires the full suite to pass before publishing.
 Its **Run all test suites** step shows the individual test results.

@@ -48,6 +48,7 @@ export class Inbox {
   private wake?: () => void;
   private peer?: string;
   private sid?: string;
+  private bootNonce?: string;
   private readonly off: (() => void)[];
   constructor(private readonly transport: MistTransport, readonly room: string, private readonly controller: AbortController) {
     this.off = [transport.onMessage((r, from, bytes) => {
@@ -55,6 +56,9 @@ export class Inbox {
       if (bytes.byteLength > MAX_FRAME_SIZE) return;
       let message: WireMessage;
       try { message = decodeWire(bytes); } catch { return; }
+      // The gateway's node ID survives a restart; a new boot nonce from the
+      // selected node means this session's peer is gone.
+      if (this.sid && this.bootNonce && message.type === "mcp.hello" && message.bootNonce !== this.bootNonce) { controller.abort(); return; }
       if (this.sid ? (message.type === "mcp.hello" || message.sid !== this.sid) : message.type !== "mcp.hello") return;
       if (this.queue.length >= 128) { controller.abort(); return; }
       this.queue.push({ from, message }); this.wake?.();
@@ -62,7 +66,8 @@ export class Inbox {
       if (r === room && this.peer === from && !connected) controller.abort();
     })];
   }
-  select(peer: string, sid: string): void { this.peer = peer; this.sid = sid; this.queue = []; }
+  /** Select the directed peer and sid; a later hello from that peer with a different `bootNonce` aborts. */
+  select(peer: string, sid: string, bootNonce?: string): void { this.peer = peer; this.sid = sid; this.bootNonce = bootNonce; this.queue = []; }
   async next(): Promise<Received> {
     const signal = this.controller.signal;
     while (!this.queue.length) {

@@ -8,7 +8,10 @@ import { bindSession, generateStaticKeypair, pairResponder, reconnectResponder, 
 import type { BindingSigner, StaticKeypair, SecureSession } from "../wire/noise-session.js";
 import { base64url, unbase64url, randomId } from "../wire/encoding.js";
 import { WIRE_CODES } from "../wire/errors.js";
-import { ticketSigningBytes } from "../wire/credentials.js";
+import { grantSigningBytes, ticketSigningBytes } from "../wire/credentials.js";
+import type { NamespaceGrant } from "../wire/credentials.js";
+import { sha256Hex } from "../wire/sha256.js";
+import { GRANT_NOTIFICATION } from "./provider.js";
 import type { ProviderTicket } from "../wire/credentials.js";
 import { canonicalBytes, parseJson } from "../wire/json.js";
 import type { JsonObject } from "../wire/json.js";
@@ -296,6 +299,51 @@ describe("provider runtime", () => {
       expect(bus.sent.some(s => s.to === "impostor" && s.message.type === "mcp.auth.grant")).toBe(false);
       expect(stranger.clients).toHaveLength(0);
     } finally { stranger.close(); }
+  }, 10000);
+  it("reports the paired ticket and only a grant bound to it and to the current catalog", async () => {
+    const p = provider(); p.registerTool("list", listTool, () => []);
+    expect(p.access()).toBeUndefined();
+    await p.pair(CODE); const client = await connected(p); await client.initialize();
+    const listed = await client.rpc(2, "tools/list") as { result: { tools: JsonObject[] } };
+    const catalogDigest = sha256Hex(canonicalBytes(listed.result.tools));
+    expect(p.access()).toEqual({ gatewayDid: gateway.identity.did, ticket: gateway.paired!.ticket, catalogDigest, actions: [] });
+    const ticket = gateway.paired!.ticket, now = Math.floor(Date.now() / 1000);
+    const issue = async (fields: Partial<NamespaceGrant>) => {
+      const unsigned = { id: randomId(), iss: ticket.iss, aud: ticket.aud, origin: ticket.origin, namespace: "note", ticketId: ticket.id,
+        actions: ["read"] as NamespaceGrant["actions"], catalogDigest, localAgentAllowed: true, instance: ticket.instance,
+        epoch: ticket.epoch, nbf: now - 1, exp: now + 600, ...fields };
+      const grant = { ...unsigned, sig: base64url(await gateway.identity.sign(grantSigningBytes(unsigned))) };
+      client.send({ jsonrpc: "2.0", method: GRANT_NOTIFICATION, params: { namespace: "note", grant } as unknown as JsonObject });
+      return grant;
+    };
+    await issue({ epoch: ticket.epoch + 1 }); await client.rpc(3, "ping");
+    expect(p.access()?.grant).toBeUndefined();
+    const grant = await issue({}); await vi.waitFor(() => expect(p.access()?.grant).toEqual(grant));
+    expect(p.access()?.actions).toEqual(["read"]);
+    p.registerTool("other", listTool, () => []);
+    expect(p.access()).toMatchObject({ actions: [] }); expect(p.access()?.grant).toBeUndefined();
+    await p.unpair(); expect(p.access()).toBeUndefined();
+  });
+  it("ends the session when the gateway node announces a new boot, then reconnects", async () => {
+    const p = provider(); await p.pair(CODE); await connected(p);
+    gateway.node.send(ROOM, "tab", encodeWire(gateway.hello)); await client0Ping();
+    expect(p.status.state).toBe("connected"); expect(gateway.clients).toHaveLength(1);
+    gateway.hello.bootNonce = randomId(); gateway.node.send(ROOM, "tab", encodeWire(gateway.hello));
+    await vi.waitFor(() => expect(p.status.state).not.toBe("connected"), { timeout: 1000 });
+    await connected(p, 2);
+    async function client0Ping() { const c = gateway.clients[0]; await c.initialize(); await c.rpc(2, "ping"); }
+  }, 10000);
+  it("closes the session on pagehide and reconnects when restored from the back/forward cache", async () => {
+    const page = new EventTarget();
+    vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+    vi.stubGlobal("removeEventListener", page.removeEventListener.bind(page));
+    const p = provider(); await p.pair(CODE); const client = await connected(p);
+    page.dispatchEvent(new Event("pagehide"));
+    await vi.waitFor(() => expect(bus.sent.some(s => s.from === "tab" && s.message.type === "mcp.close" &&
+      s.message.sid === client.exchange.sid)).toBe(true));
+    await vi.waitFor(() => expect(client.exchange.closed).toBe(true));
+    page.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await connected(p, 2); expect(gateway.errors).toEqual([]);
   }, 10000);
   it("reconnects after a failed response send without replaying the handler", async () => {
     const p = provider("tab", () => true); const handler = vi.fn(() => ({ ok: true }));
