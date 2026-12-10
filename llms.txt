@@ -1,0 +1,37 @@
+# mistlib-mcp
+
+> `@tik-choco/mistlib-mcp` is a TypeScript/ESM SDK for browser apps that publish their own functions as MCP tools to the mistl gateway, so an MCP client such as a coding agent can call them with `tools/list` and `tools/call`. The app keeps its data, access control and user confirmations. This file describes version 0.3.0.
+
+The SDK creates no network node. It talks to the gateway over the app's existing mistseed shared node (`@tik-choco/mistseed/node`) through the `./mistseed` adapter, and secures the session with Noise and Ed25519. Choose it when a browser app built on mistseed should expose tools to mistl. It is not an MCP client and not a general MCP server for Node.js; for peer-to-peer messaging itself, use MistLib.
+
+## Install
+
+- `npm install --save-exact @tik-choco/mistlib-mcp@0.3.0 @tik-choco/mistseed` (Node.js 20 or later for building and tests; runs in browsers).
+- `npm view @tik-choco/mistlib-mcp version` shows the latest published version. If it is older than 0.3.0, 0.3.0 is not published yet: `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, `confirmSummary` and `provider.access()` need 0.3.0 or later.
+- 0.2.0 is not wire-compatible with 0.1.0. Pair again after upgrading from 0.1.0.
+
+## Main API
+
+- `createProvider({ namespace, title, transport: fromMistseed(node), confirm? })` from `@tik-choco/mistlib-mcp` and `@tik-choco/mistlib-mcp/mistseed`: publishes tools for one namespace. `provider.status`, `provider.onStatus`, `provider.pair(code)`, `provider.unpair()`, `provider.access()`, `provider.dispose()`.
+- `provider.registerTool(name, { inputSchema, annotations, title?, description? }, handler)`: `readOnlyHint: true` is read, `destructiveHint: false` is write, anything else is destructive. Writes and destructive calls are rejected unless `confirm` approves them.
+- `McpServer` and `toolResult` from `@tik-choco/mistlib-mcp/mcp`: the same tool registry over any `McpTransport`. Use it to run and test tools without a gateway, a browser or a pairing code.
+- `confirmSummary(request, lang)`, `statusMessage(status, lang)`, `pairingErrorMessage(error, lang)`, `watchConnectionHint(provider, options)`: UI text in `en`, `ja` and `zh`.
+- `@tik-choco/mistlib-mcp/wire`: versioned envelope, canonical JSON, framing, ticket and grant verification for gateway implementers.
+
+## What needs a person
+
+Pairing needs a one-time code shown by the user's mistl instance and entered in the app. Approving write tools needs the app's own confirmation UI. Everything else, including the tool handlers, schemas, risk classification and the JSON-RPC exchange, can be built and verified headlessly with `McpServer` and an in-memory transport, as the book search example test does.
+
+## Docs
+
+- [README](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/README.md): Quick start, pairing and recovery, storage, security model, low-level server and wire API. Also in [Japanese](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/README.ja.md) and [Chinese](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/README.zh.md).
+- [Agent skill](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/skills/mistlib-mcp-provider/SKILL.md): Steps for a coding agent to add tools to an app and verify them without a gateway.
+- [Book search example](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/examples/books-tool/books-tool.ts) and [its test](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/examples/books-tool/books-tool.test.ts): A read-only tool called through `tools/list` and `tools/call` in memory.
+- [Note editing example](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/examples/notes-tool/notes-tool.ts): A confirmed write that rechecks access and version before saving.
+- [Provider runtime v1](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/spec/provider-runtime-v1.md): Gateway handshake and control payloads.
+- [Secure channel v1](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/spec/secure-channel-v1.md) and [wire v1](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/spec/wire-v1.md) with [test vectors](https://github.com/tik-choco-lab/mistlib-mcp/blob/main/vectors/wire-v1.json): For interoperable gateway implementations.
+
+## Optional
+
+- [MistLib](https://github.com/tik-choco-lab/mistlib#readme): The peer-to-peer networking library underneath mistseed.
+- [npm package](https://www.npmjs.com/package/@tik-choco/mistlib-mcp): Published versions.

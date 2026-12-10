@@ -49,6 +49,8 @@
     "noise-wasm/pkg",
     "spec",
     "vectors",
+    "llms.txt",
+    "skills",
     "README.md",
     "README.ja.md",
     "README.zh.md",

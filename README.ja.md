@@ -7,6 +7,8 @@
 
 例えば、帳簿管理アプリの tc-books は MCP に対応しており、mistl から tc-books の帳簿を扱えます。
 
+AI コーディングエージェントを使う場合は、[llms.txt](llms.txt) を読ませるか、[mistlib-mcp-provider スキル](skills/mistlib-mcp-provider/SKILL.md)を導入してください。どちらも npm パッケージに含まれます。スキルは、ツールの書き方と、ゲートウェイ・ブラウザ・ペアリングコードなしでのテスト方法を扱います。
+
 ## 使い方
 
 アプリケーションで設定済みの mistseed 共有ノードを使います。

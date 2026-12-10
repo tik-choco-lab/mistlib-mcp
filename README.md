@@ -8,6 +8,8 @@ The package does not depend on mistlib or mistseed and creates no network node o
 
 For example, tc-books is a bookkeeping app with an MCP integration, so mistl can work with your ledger in tc-books.
 
+Using an AI coding agent? Point it at [llms.txt](llms.txt) or install the [mistlib-mcp-provider skill](skills/mistlib-mcp-provider/SKILL.md). Both ship in the npm package. The skill covers writing tools and testing them without a gateway, a browser or a pairing code.
+
 ## Usage
 
 Use the application's existing, configured mistseed shared node.

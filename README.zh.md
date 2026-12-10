@@ -7,6 +7,8 @@
 
 例如，记账应用 tc-books 支持 MCP，因此 mistl 可以处理你在 tc-books 中的账本。
 
+使用 AI 编程代理时，可以让它读取 [llms.txt](llms.txt)，或安装 [mistlib-mcp-provider 技能](skills/mistlib-mcp-provider/SKILL.md)。两者都包含在 npm 包中。该技能介绍如何编写工具，以及如何在没有网关、浏览器或配对码的情况下测试它们。
+
 ## 用法
 
 使用应用中已配置的 mistseed 共享节点。
