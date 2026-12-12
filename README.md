@@ -327,7 +327,7 @@ cannot be registered where the CSP forbids it.
 
 ## Changes
 
-* 0.3.0: adds `confirmSummary`, `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, lenient pairing-code input (spaces, dashes, lowercase and look-alike characters) and `provider.access()`. The provider recovers immediately when a restarted gateway reuses its node ID and sends `mcp.close` on page unload. Wire-compatible with 0.2.0; no new pairing is needed. The helpers in this README need 0.3.0 or later; 0.2.0 does not include them.
+* 0.3.0-beta.1: adds `confirmSummary`, `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, lenient pairing-code input (spaces, dashes, lowercase and look-alike characters) and `provider.access()`. The provider recovers immediately when a restarted gateway reuses its node ID and sends `mcp.close` on page unload. Wire-compatible with 0.2.0; no new pairing is needed. The helpers in this README need 0.3.0-beta.1 or later; 0.2.0 does not include them.
 * 0.2.0: reconnect uses `Noise_IK` and the provider ticket carries the provider's Noise key (`nk`), so a gateway restart no longer requires pairing again. Namespace approval grants are stored by the provider and presented on reconnect. Not wire-compatible with 0.1.0; pair again after upgrading. A saved pairing whose ticket has no `nk` puts the provider in `error`: call `unpair()` before pairing.
 
 ## Development
