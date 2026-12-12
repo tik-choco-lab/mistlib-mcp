@@ -254,7 +254,7 @@ Ajv 的运行时编译要求 CSP 允许生成代码。没有用于传入预编�
 
 ## 变更记录
 
-* 0.3.0：新增 `confirmSummary`、`statusMessage`、`watchConnectionHint`、`pairingErrorMessage`、宽松的配对码输入（空格、连字符、小写和形近字符）以及 `provider.access()`。重启后的网关沿用相同节点 ID 时，提供程序会立即恢复；页面关闭时会发送 `mcp.close`。线协议与 0.2.0 兼容，无需重新配对。本 README 中的辅助函数需要 0.3.0 或更高版本；0.2.0 不包含它们。
+* 0.3.0-beta.1：新增 `confirmSummary`、`statusMessage`、`watchConnectionHint`、`pairingErrorMessage`、宽松的配对码输入（空格、连字符、小写和形近字符）以及 `provider.access()`。重启后的网关沿用相同节点 ID 时，提供程序会立即恢复；页面关闭时会发送 `mcp.close`。线协议与 0.2.0 兼容，无需重新配对。本 README 中的辅助函数需要 0.3.0-beta.1 或更高版本；0.2.0 不包含它们。
 * 0.2.0：重新连接使用 `Noise_IK`，提供程序票据包含其 Noise 密钥（`nk`），因此网关重启后无需重新配对。提供程序会保存命名空间的批准授权，并在重新连接时出示。这一版本的线协议与 0.1.0 不兼容，升级后请重新配对。如果已保存配对信息中的票据没有 `nk`，提供程序会进入 `error` 状态；请先调用 `unpair()` 再配对。
 
 ## 开发
