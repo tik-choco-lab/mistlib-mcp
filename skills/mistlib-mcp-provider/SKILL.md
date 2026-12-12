@@ -6,7 +6,7 @@ description: Publish a browser app's own functions as MCP tools to the mistl gat
 # mistlib-mcp: publish app tools to mistl
 
 The SDK turns functions of an open browser app into MCP tools that mistl forwards to MCP clients.
-The app keeps its data, its access checks and its confirmation UI. Version facts are for 0.3.0;
+The app keeps its data, its access checks and its confirmation UI. Version facts are for 0.3.0-beta.1;
 the source of truth is the [README](../../README.md) of the version you install.
 
 ## 1. Check the fit and pin the version
@@ -14,10 +14,10 @@ the source of truth is the [README](../../README.md) of the version you install.
 - Fits: a browser app that already runs (or can run) a mistseed shared node and should expose
   its features to an agent through mistl.
 - Does not fit: an MCP client, a Node.js MCP server, or plain peer-to-peer messaging (use MistLib).
-- Install `npm install --save-exact @tik-choco/mistlib-mcp@0.3.0 @tik-choco/mistseed`. If
-  `npm view @tik-choco/mistlib-mcp version` is older than 0.3.0, the UI helpers
+- Install `npm install --save-exact @tik-choco/mistlib-mcp@0.3.0-beta.1 @tik-choco/mistseed`. If
+  the exact prerelease is not yet available (`npm view @tik-choco/mistlib-mcp@0.3.0-beta.1 version`), use the stable 0.2.0 without the UI helpers
   (`statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, `confirmSummary`) and
-  `provider.access()` do not exist yet. Do not use `@latest` in code you hand over.
+  `provider.access()`. Do not use `@latest` in code you hand over.
 
 ## 2. Write the tools
 
