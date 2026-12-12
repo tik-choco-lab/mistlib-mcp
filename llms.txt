@@ -6,8 +6,8 @@ The SDK creates no network node. It talks to the gateway over the app's existing
 
 ## Install
 
-- `npm install --save-exact @tik-choco/mistlib-mcp@0.3.0 @tik-choco/mistseed` (Node.js 20 or later for building and tests; runs in browsers).
-- `npm view @tik-choco/mistlib-mcp version` shows the latest published version. If it is older than 0.3.0, 0.3.0 is not published yet: `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, `confirmSummary` and `provider.access()` need 0.3.0 or later.
+- `npm install --save-exact @tik-choco/mistlib-mcp@0.3.0-beta.1 @tik-choco/mistseed` (Node.js 20 or later for building and tests; runs in browsers).
+- `npm view @tik-choco/mistlib-mcp@0.3.0-beta.1 version` checks whether this exact prerelease is published. If unavailable, use 0.2.0 for stable integrations: `statusMessage`, `watchConnectionHint`, `pairingErrorMessage`, `confirmSummary` and `provider.access()` need 0.3.0-beta.1 or later.
 - 0.2.0 is not wire-compatible with 0.1.0. Pair again after upgrading from 0.1.0.
 
 ## Main API
