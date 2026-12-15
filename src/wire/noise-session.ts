@@ -1,6 +1,6 @@
 // Secure channel v1 (spec/secure-channel-v1.md): Noise handshakes via the snow crate compiled to wasm,
 // plus the post-handshake Ed25519 DID binding. No primitive is implemented here.
-import initWasm, { initSync, generate_keypair, Handshake as WasmHandshake, type Transport as WasmTransport } from "../../noise-wasm/pkg/noise_wasm.js";
+import initWasm, { initSync, generate_keypair, Handshake as WasmHandshake } from "../../noise-wasm/pkg/noise_wasm.js";
 import { base64url, unbase64url, exactKeys } from "./encoding.js";
 import { WireError } from "./errors.js";
 import { MAX_SEALED_PLAINTEXT } from "./messages.js";
@@ -123,12 +123,32 @@ export interface ClosableFrameCipher extends BaseFrameCipher {
   readonly closed: boolean;
 }
 
+// Structural views of the wasm-bindgen classes, listing only the members used here. Keeping the
+// generated declarations out of the emitted .d.ts stops consumers type-checking noise_wasm.d.ts.
+interface TransportLike {
+  close(): void;
+  free(): void;
+  encrypt(plaintext: Uint8Array): Uint8Array;
+  decrypt(ciphertext: Uint8Array): Uint8Array;
+}
+interface HandshakeLike {
+  close(): void;
+  free(): void;
+  is_my_turn(): boolean;
+  is_finished(): boolean;
+  write_message(payload: Uint8Array): Uint8Array;
+  read_message(message: Uint8Array): Uint8Array;
+  remote_static(): Uint8Array | undefined;
+  handshake_hash(): Uint8Array;
+  into_transport(): TransportLike;
+}
+
 class NoiseFrameCipher implements ClosableFrameCipher {
-  #t: WasmTransport | undefined;
-  constructor(t: WasmTransport) { this.#t = t; }
+  #t: TransportLike | undefined;
+  constructor(t: TransportLike) { this.#t = t; }
   get closed(): boolean { return this.#t === undefined; }
   close(): void { const t = this.#t; this.#t = undefined; if (t) { try { t.close(); t.free(); } catch { /* already freed */ } } }
-  #live(): WasmTransport { const t = this.#t; if (!t) throw new WireError("SESSION_CLOSED"); return t; }
+  #live(): TransportLike { const t = this.#t; if (!t) throw new WireError("SESSION_CLOSED"); return t; }
   seal(plain: Uint8Array): Uint8Array {
     const t = this.#live();
     if (!(plain instanceof Uint8Array) || plain.length > MAX_FRAME_PLAINTEXT) { this.close(); throw new WireError("LIMIT", "frame plaintext too large"); }
@@ -159,11 +179,11 @@ export interface HandshakeResult {
 export class NoiseHandshake {
   readonly pattern: NoisePattern;
   readonly role: Role;
-  #hs: WasmHandshake | undefined;
+  #hs: HandshakeLike | undefined;
   #pinned: Uint8Array | undefined;
 
   /** @internal use pairInitiator/pairResponder/reconnectInitiator/reconnectResponder */
-  constructor(pattern: NoisePattern, role: Role, hs: WasmHandshake, pinned?: Uint8Array) {
+  constructor(pattern: NoisePattern, role: Role, hs: HandshakeLike, pinned?: Uint8Array) {
     this.pattern = pattern; this.role = role; this.#hs = hs; this.#pinned = pinned;
   }
   get closed(): boolean { return this.#hs === undefined; }
@@ -172,7 +192,7 @@ export class NoiseHandshake {
 
   close(): void { const h = this.#hs; this.#hs = undefined; if (h) { try { h.close(); h.free(); } catch { /* already freed */ } } }
 
-  #live(): WasmHandshake { const h = this.#hs; if (!h) throw new WireError("SESSION_CLOSED"); return h; }
+  #live(): HandshakeLike { const h = this.#hs; if (!h) throw new WireError("SESSION_CLOSED"); return h; }
 
   writeMessage(payload: Uint8Array = EMPTY): Uint8Array {
     const h = this.#live();
