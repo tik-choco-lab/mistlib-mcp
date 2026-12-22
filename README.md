@@ -105,10 +105,10 @@ provider.registerTool("note.rename", {
 
 ### First pairing and recovery
 
-1. When the user enables MCP publication, create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
+1. When the user enables MCP publication, save that choice in the app and create the provider. Read `provider.status` for the initial UI and subscribe with `provider.onStatus` for updates. If the state is `unpaired`, ask the user to get a one-time pairing code from mistl and enter it in the app’s pairing form. On submit, call `provider.pair(code)`.
 2. Show “Connecting…” during `connecting`. A resolved `pair(code)` means the pairing was saved. Wait for `connected` before showing “Connected to mistl”.
 3. Catch a rejected `pair(code)` and keep the form available. After a failure with nothing saved, the state is `unpaired` (the code format was rejected) or `error`.
-4. With a saved pairing, creating the provider automatically starts reconnecting. Use the same status display. An attempt that does not authenticate within 15 seconds moves to `error`, and the provider retries with backoff. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
+4. With a saved pairing, creating the provider automatically starts reconnecting. The SDK cannot do this until the app creates the provider, so create it at app startup, not only from a button or the settings screen, whenever the saved choice is on. Clear the choice when the user turns publication off. Do not use the pairing itself as the choice: apps on the same origin share it. Use the same status display. An attempt that does not authenticate within 15 seconds moves to `error`, and the provider retries with backoff. If the saved pairing is no longer valid or the user wants to switch gateways, await `provider.unpair()` and repeat the first-pairing flow.
 
 Use `pairingErrorMessage(error, lang)` to display the message below in English (`en`), Japanese (`ja`), or Chinese (`zh`). Unsupported languages use English. An expired or mismatched code can also surface as a timeout: `pair(code)` gives up after 120 seconds, or 15 seconds after a gateway answers, and that rejection has no error code. The SDK's own pairing flow does not reject with `EXPIRED`; that row applies when an error carrying that code reaches your app.
 

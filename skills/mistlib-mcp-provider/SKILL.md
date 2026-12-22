@@ -59,7 +59,9 @@ not that the code compiles.
 
 1. Create the provider with `createProvider({ namespace, title, transport: fromMistseed(node) })`
    and register the same tools on it. Wire the status label, connection hint and pairing form
-   as in the README quick start.
+   as in the README quick start. If publication is opt-in, save the user's choice and create the
+   provider at app startup while it is on. Creating it only from an "Enable" button makes the user
+   press it again after every reload, because the SDK reconnects only once the provider exists.
 2. The user gets a one-time pairing code from their mistl instance and enters it in the app.
    `provider.pair(code)` resolving means the pairing was saved; wait for status `connected`.
 3. Ask the MCP client to call a read-only tool. An empty result is a success; an error or
